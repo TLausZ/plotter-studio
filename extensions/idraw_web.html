@@ -130,7 +130,7 @@ header{flex:0 0 56px}
 #zoomlbl{display:block;text-align:center;font:500 12px/18px var(--f-mono);color:#fff;pointer-events:none}
 .tools{position:absolute;top:8px;left:8px;z-index:1;width:48px;padding:4px;background:rgba(0,0,0,.5);border-radius:28px;text-align:center}
 .board svg.pan{cursor:grab} .board svg.pan:active{cursor:grabbing} .board svg.movable{cursor:move} .board svg.pick{cursor:crosshair}   /* pick: over a path a click would pick */
-details#adj{margin:4px 0 8px} details#adj summary{cursor:pointer;color:var(--md-on-surface-variant);margin-bottom:8px} details#adj .seg .btn{padding:0 12px} .tf.ang{width:96px}
+details#adj{margin:4px 0 8px} details#adj summary{display:flex;align-items:center;gap:4px;list-style:none;cursor:pointer;color:var(--md-on-surface-variant);margin-bottom:8px} details#adj summary::-webkit-details-marker{display:none} details#adj[open] summary .icon{transform:rotate(90deg)} details#adj .seg .btn{padding:0 12px} .tf.ang{width:96px}
 #resumeAt{display:block;width:100%;margin:0 0 8px;accent-color:var(--md-primary)}   /* path picker: slider over the full width, then ‹ number › and the two buttons */
 .pickn{width:60px;height:40px;padding:0 6px;text-align:center;border:1px solid var(--md-outline);border-radius:4px;background:var(--md-surface-container-lowest);color:var(--md-on-surface);outline:0}
 .pickn:focus{border:2px solid var(--md-primary);padding:0 5px}
@@ -159,6 +159,7 @@ details#adj{margin:4px 0 8px} details#adj summary{cursor:pointer;color:var(--md-
 .stepper .tf input{height:40px;padding:8px 4px 0;text-align:center;border-radius:0} .stepper .btn{width:40px;padding:0;border:1px solid var(--md-outline);background:var(--md-surface-container-lowest)}
 .stepper .btn:first-child{border-radius:20px 0 0 20px;border-right:0} .stepper .btn:last-child{border-radius:0 20px 20px 0;border-left:0}
 .hint{font:400 12px/18px var(--f);letter-spacing:.4px;color:var(--md-on-surface-variant);margin:4px 0 0}
+.hint kbd .icon{width:12px;height:12px;vertical-align:-2px}
 .hint kbd{font-family:var(--f-mono);border:1px solid var(--md-outline-variant);border-radius:4px;padding:0 4px;background:var(--md-surface)}
 .layers{width:100%;border-collapse:collapse;margin-bottom:8px}
 .layers td,.layers th{padding:8px;border-bottom:1px solid var(--md-outline-variant);text-align:left}
@@ -257,7 +258,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
     <div class="console">
       <div class="splitter" id="splitter" title="Drag to resize the console, double-click to reset"></div>
       <pre class="log" id="log"></pre>
-      <div class="cliRow"><input id="cli" class="mono" placeholder="G-code or $ command, Enter sends (↑↓ history)" autocomplete="off" spellcheck="false"><button class="btn icon-btn outlined" id="refBtn" title="Command reference">?</button></div>
+      <div class="cliRow"><input id="cli" class="mono" placeholder="G-code or $ command, Enter sends, Up and Down for history" autocomplete="off" spellcheck="false"><button class="btn icon-btn outlined" id="refBtn" title="Command reference">?</button></div>
     </div>
     <dialog id="ref" class="dialog">
       <h3>DrawCore / GRBL commands</h3>
@@ -283,7 +284,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
 'use strict';
 // line icons, 24 grid; the title block button adds the corner to the sheet
 const ICONS = {up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6',
-  origin: 'M4 11l8-7 8 7M6 9.5V20h12V9.5', prev: 'M15 6l-6 6 6 6', next: 'M9 6l6 6-6 6', minus: 'M6 12h12', plus: 'M12 6v12M6 12h12',
+  shift: 'M12 4l-8 8h4v7h8v-7h4z', origin: 'M4 11l8-7 8 7M6 9.5V20h12V9.5', prev: 'M15 6l-6 6 6 6', next: 'M9 6l6 6-6 6', minus: 'M6 12h12', plus: 'M12 6v12M6 12h12',
   ccw: 'M4 4v5h5M4.6 9A8 8 0 1 1 4 13', cw: 'M20 4v5h-5M19.4 9A8 8 0 1 0 20 13',
   alignLeft: 'M4 4v16M8 9h12M8 15h7', alignCenter: 'M12 4v16M5 9h14M8 15h8', alignRight: 'M20 4v16M4 9h12M9 15h7',
   alignTop: 'M4 4h16M9 8v12M15 8v7', alignMiddle: 'M4 12h16M9 5v14M15 8v8', alignBottom: 'M4 20h16M9 4v12M15 9v7',
@@ -435,7 +436,7 @@ function jogHtml(extra = '') {
     <button class="btn icon-btn outlined" data-move="-1,0" aria-label="Move left">${icon('left')}</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' title="Go to origin">${icon('origin')}</button><button class="btn icon-btn outlined" data-move="1,0" aria-label="Move right">${icon('right')}</button>
     <span></span><button class="btn icon-btn outlined" data-move="0,1" aria-label="Move down">${icon('down')}</button><span></span>
     <div class="side2"><div class="sizes"><span class="label-medium">Step</span><div class="seg plain">${sizes}</div><span class="mono">${u()}</span></div>${extra}</div></div>
-    <div class="hint"><kbd>←↑↓→</kbd> move · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> step · <kbd>space</kbd> pen · <kbd>⇧↑</kbd><kbd>⇧↓</kbd> height · <kbd>esc</kbd> stop</div>`;
+    <div class="hint"><kbd aria-label="Arrow keys">${icon('left')}${icon('up')}${icon('down')}${icon('right')}</kbd> move · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> step · <kbd>space</kbd> pen · <kbd aria-label="Shift and up">${icon('shift')}${icon('up')}</kbd><kbd aria-label="Shift and down">${icon('shift')}${icon('down')}</kbd> height · <kbd>esc</kbd> stop</div>`;
 }
 // Each step is a header plus groups; groups sit side by side and wrap, so everything stays above the fold.
 const grp = (title, body, cls = '') => `<div class="grp ${cls}">${title ? `<h2>${title}</h2>` : ''}${body}</div>`;
@@ -497,7 +498,7 @@ function adjustHtml() {
   const al = [['left', '', 'Align left', 'alignLeft'], ['center', '', 'Center horizontally', 'alignCenter'], ['right', '', 'Align right', 'alignRight'],
               ['', 'top', 'Align top', 'alignTop'], ['', 'middle', 'Center vertically', 'alignMiddle'], ['', 'bottom', 'Align bottom', 'alignBottom']]
     .map(([h, v, l, i]) => `<button class="btn" data-al="${h},${v}" title="${l}" aria-label="${l}" ${dis}>${icon(i)}</button>`).join('');
-  return `<details id="adj" ${adjOpen ? 'open' : ''}><summary>Position, scale, rotation</summary>
+  return `<details id="adj" ${adjOpen ? 'open' : ''}><summary>${icon('next')}Position, scale, rotation</summary>
     <div class="row">${tf('plX', 'X', c ? toU(c[0]) : '', {suffix: u(), attrs: dis})}${tf('plY', 'Y', c ? toU(c[1]) : '', {suffix: u(), attrs: dis})}${tf('plS', 'Scale', +(t.scale * 100).toFixed(2), {suffix: '%', attrs: dis})}</div>
     <div class="row"><div class="seg">${al}</div><div class="seg">${[['sheet', 'Sheet'], ['margin', 'Margin']].map(([v, l]) => `<button class="btn ${alignRef === v ? 'on' : ''}" data-ref="${v}">${l}</button>`).join('')}</div></div>
     <div class="row">${tf('plM', 'Margin', toU(alignMargin), {suffix: u()})}${c ? `<span class="mono body-small" style="color:var(--md-on-surface-variant)">${toU(c[2] - c[0])} × ${toU(c[3] - c[1])} ${u()}</span>` : ''}</div>
