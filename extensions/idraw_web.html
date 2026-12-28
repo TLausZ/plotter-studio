@@ -800,9 +800,12 @@ function renderPreview() {
   g += `<g id="trace" class="penmark" stroke-width="${px(1)}" stroke-dasharray="${px(3)} ${px(3)}">${traceHtml()}</g>`;
   g += `<g id="pen" class="penmark ${st.z_up === false ? 'down' : 'up'}" transform="translate(${st.x} ${st.y})" stroke-width="${px(1.5)}"><circle r="${px(8)}" fill="none"/><line x1="${-px(14)}" x2="${px(14)}"/><line y1="${-px(14)}" y2="${px(14)}"/></g>`;
   svg.innerHTML = g;
-  $('fitseg').hidden = !st.bounds_known;
   $('tbpos').innerHTML = icon('sheet', S.tb_corner); $('tbpos').dataset.corner = S.tb_corner;
-  $('fitseg').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.fit === 'machine') === fitMachine));
+  $('fitseg').querySelectorAll('button').forEach(b => {
+    const machine = b.dataset.fit === 'machine';
+    b.classList.toggle('on', machine === (fitMachine && st.bounds_known));
+    if (machine) { b.disabled = !st.bounds_known; b.title = b.disabled ? 'Shows the travel range, known after Connect and Home' : 'Show the whole travel range'; }
+  });
   saveView();
 }
 function rulers(pw, ph) {

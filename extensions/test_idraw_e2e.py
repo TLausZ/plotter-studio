@@ -802,6 +802,30 @@ def check_plot_estimate(page):
     expect(page.locator("#est")).to_have_text("≈ " + dur(want))
 
 
+def check_machine_view(page):
+    """Machine shows the travel range; without a known range (motors released) it is disabled and Sheet is marked."""
+    machine, sheet = page.locator("button[data-fit=machine]"), page.locator("button[data-fit=sheet]")
+    width = lambda: float(page.locator("#preview").get_attribute("viewBox").split()[2])
+    paper = page.evaluate("() => ({w: S.paper[0], h: S.paper[1], name: S.paper_name, orient: S.orient})")
+    page.evaluate("() => cmd('set_paper', {w: 210, h: 148, name: 'A5', orient: 'landscape'})")   # clearly smaller than the travel
+    page.wait_for_function("() => S.paper_name === 'A5'")
+    sheet.click()
+    small = width()
+    machine.click()
+    expect(machine).to_have_class(re.compile(r"\bon\b"))
+    assert width() > small * 1.2, (small, width())
+    page.evaluate("() => cmd('release_motors')")                # by hand: nobody knows where the carriage is
+    expect(machine).to_be_disabled()
+    expect(machine).to_have_attribute("title", re.compile("after Connect and Home"))
+    expect(sheet).to_have_class(re.compile(r"\bon\b"))
+    page.evaluate("() => cmd('home')")
+    expect(machine).to_be_enabled(timeout=15000)
+    wait_idle(page)
+    sheet.click()
+    page.evaluate("p => cmd('set_paper', p)", paper)
+    page.wait_for_function("n => S.paper_name === n", arg=paper["name"])
+
+
 def check_reload_in_every_step(page):
     """The page may start in any step: panel, readout and board are drawn each time."""
     for i in range(4):
@@ -972,7 +996,7 @@ CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keybo
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
+          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
 
 
 def main():

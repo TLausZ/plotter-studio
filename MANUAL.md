@@ -230,7 +230,7 @@ An engraving after Dorothea Lange's photograph Migrant Mother (1936), made by th
 
 ## The board
 
-Sheet fits the sheet into the view, Machine shows the whole travel range. The zoom slider on the left goes from 0.5× to 8×; drag on the board to pan, double-click to go back to the fitted view. The rulers follow the unit.
+Sheet fits the sheet into the view, Machine shows the whole travel range. That range is known only after Connect and Home, until then Machine is greyed out, also after Release motors. The zoom slider on the left goes from 0.5× to 8×; drag on the board to pan, double-click to go back to the fitted view. The rulers follow the unit.
 
 <img src="docs/ui/board-tools.png" alt="Board tools: the corner button for the title block above the vertical zoom slider at 1x" width="48"> &nbsp; <img src="docs/ui/sheet-machine.png" alt="Sheet and Machine toggle with Sheet selected" width="172">
 
