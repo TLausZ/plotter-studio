@@ -182,7 +182,7 @@ Used in code, comments and conversation.
 - Splitter: the console's top edge, styled as an M3 bottom sheet drag handle (32 × 4 px pill, on-surface-variant at 40 %, full on hover, in a 20 px zone laid over the console's top edge, no extra band); drag resizes, double-click resets to the default (board 70 %), the height is remembered in the browser. Console minimum: two log lines plus the input line.
 - Console: below the board, a bottom sheet made of the log and, under a divider, the input line with the ? button that opens the command reference dialog.
 - Side column: the right column, made of the step tabs (1 Connect to 5 Plot), and the step panel with the current step's groups. Steps are switched with the tabs only.
-- Pause dialog: shown before a `!` layer.
+- Pause dialog: shown before a `!` layer and after Pause in the Run group, on every open page.
 - Busy dialog: shown when a command takes longer than 300 ms (loading a drawing, hidden-line removal) and when a large snapshot is drawn; it closes once the board shows the result. Spinner on the left, the action as headline, the seconds elapsed below in monospace. No buttons, Esc does not close it.
 
 ### Arrangement
@@ -212,7 +212,7 @@ Text fields: outlined, 56 px, label floating in the outline, unit as a suffix; s
 
 Segmented buttons: unit switch, jog step, placement. Checkboxes and radios use the platform control tinted with primary.
 
-Dialog: pause before a layer, headline, body, text Stop and filled Continue. The busy dialog is narrower and has no actions; its spinner is "spinner-multiple-2" from magecdn.com/tools/svg-loaders (MIT), five rings in primary, 64 px.
+Dialog: pause (before a layer, or "Plot paused"), headline, body, text Stop and filled Continue. While plotting, an outlined Pause button takes the place of the path picker in the Run group; it reads "Pausing after this path" and is disabled until the pen is up. The busy dialog is narrower and has no actions; its spinner is "spinner-multiple-2" from magecdn.com/tools/svg-loaders (MIT), five rings in primary, 64 px.
 
 Linear progress: 4 px track in surface-container-highest, primary indicator, with a monospace readout below.
 

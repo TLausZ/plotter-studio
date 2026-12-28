@@ -23,6 +23,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | title_block_switches | Corner button and the title block's Plot box used in turn, ten steps: after the box turned it off the button brings it back to the same corner, after the button turned it off both go on with bottom right; icon, box and the corner of the strokes agree after every step. |
 | reset_button | Reset in the app bar opens a dialog; Cancel changes nothing; Reset restores mm, 1:1, view, layers and keeps the paper, clears browser storage (the reloaded page starts at step 1 and stores only its new view), keeps the connection |
 | plot_with_pause | plot runs, pause dialog before the `!` layer, continue, finished with all strokes done (drawing plus title block) |
+| pause_button | Pause while plotting waits after the current path with the pen up; the dialog survives a reload; Continue draws the rest; the button is there only while plotting |
 | stop_with_escape | Esc stops a running plot, pen up, status ready |
 | stop_button | the red Stop in the app bar stops a running plot like Esc |
 | test_drawing_dropdown | Speed step: the dropdown has the groups Document (the document) and Test drawings; a file from tests/ replaces the document and clears trace, done marks and progress; the first entry brings the document back |

@@ -27,7 +27,7 @@ Coordinates and units:
 
 Threading: every command that talks to the transport runs in a worker thread
 (Plotter.start). The UI must not call Plotter methods on the GUI thread, because
-send() blocks. Exceptions: stop(), resume(), connect(), disconnect().
+send() blocks. Exceptions: stop(), pause(), resume(), connect(), disconnect().
 
 Open points on the hardware (not tested yet, see README "Status"):
 - Homing sequence and the sign of the axis mapping.
@@ -719,7 +719,7 @@ class Plotter:
       ("log", text)            line for the log (sent commands, hints)
       ("state", None)          state changed: status, x, y, z_up, profile, ...
       ("progress", dict)       i (finished strokes), n, done/total (mm), eta (s or None)
-      ("pause", layer_name)    plot is waiting; UI calls resume() or stop()
+      ("pause", layer_name)    plot is waiting before this layer, or after pause() (None); UI calls resume() or stop()
       ("timing", dict)         after a finished plot: seconds (without pauses), estimate (s), sim
       ("done", "finished"|"stopped")
       ("error", text)          exception in the worker; status is then "error"
@@ -747,6 +747,7 @@ class Plotter:
         self.profile = dict(DEFAULT_PROFILE)
         self._stop = threading.Event()
         self._resume = threading.Event()
+        self._pause = threading.Event()     # pause asked for, taken after the current path
         self._worker = None
 
     # --- events
@@ -1022,6 +1023,7 @@ class Plotter:
             self.log("An operation is already running.")
             return
         self._stop.clear()
+        self._pause.clear()
 
         def run():
             try:
@@ -1039,6 +1041,16 @@ class Plotter:
         """Takes effect after the current G-code line (no feed hold, see module docstring)."""
         self._stop.set()
         self._resume.set()
+
+    def pause(self):
+        """The plot waits after the current path with the pen up, until resume() or stop()."""
+        self._pause.set()
+        self.emit("state", None)
+
+    @property
+    def pausing(self):
+        """Pause asked for, but the current path is still being drawn."""
+        return self._pause.is_set() and self.status == "plotting"
 
     def resume(self):
         self._resume.set()
@@ -1080,14 +1092,16 @@ class Plotter:
                 break
             if self._stop.is_set():
                 break
-            if layer_idx in layer_pauses and layer_idx not in seen_layers:
-                seen_layers.add(layer_idx)
+            layer_pause = layer_idx in layer_pauses and layer_idx not in seen_layers
+            if layer_pause or self._pause.is_set():
                 self.pen_up()
-                self._set_status("paused")
                 self._resume.clear()
-                self.emit("pause", layer_pauses[layer_idx])
+                self._pause.clear()     # asked for right before a layer pause: one pause is enough
+                self.emit("pause", layer_pauses[layer_idx] if layer_pause else None)
+                self._set_status("paused")
                 tp = time.time()
-                self._resume.wait()
+                if not self._stop.is_set():     # a stop before the clear() above would never wake the wait
+                    self._resume.wait()
                 paused += time.time() - tp
                 if self._stop.is_set():
                     break
@@ -1103,7 +1117,7 @@ class Plotter:
                 self._move_abs(x, y, f)
             self.pen_up()
             done += path_length(pts)
-            elapsed = time.time() - t0
+            elapsed = time.time() - t0 - paused
             eta = elapsed / (done - done0) * (total - done) if done > done0 else None
             self.emit("progress", {"i": i + 1, "n": len(strokes), "done": done, "total": total, "eta": eta})
         stopped = self._stop.is_set()

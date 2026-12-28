@@ -71,6 +71,23 @@ def open_svg():
     assert "error" in cmd("set_sorting", on=True) and not snap()["sorting"]
     assert "error" in send("busy.svg", demo)                 # not while the machine moves
     wait_idle(base)
+    assert "error" in cmd("pause")                           # nothing runs
+    cmd("set_layer", index=1, pause=False)
+    assert cmd("plot") == {"ok": True}
+    t0 = time.time()
+    while snap()["state"]["status"] != "plotting":
+        assert time.time() - t0 < 5
+    assert cmd("pause") == {"ok": True}
+    while snap()["state"]["status"] != "paused":
+        assert time.time() - t0 < 60
+        time.sleep(0.05)
+    s = snap()
+    assert s["pause_layer"] is None and s["state"]["z_up"] and not s["state"]["pausing"]
+    i = s["progress"]["i"]
+    time.sleep(0.5)
+    assert snap()["progress"]["i"] == i                      # it really waits
+    assert cmd("stop") == {"ok": True}
+    assert wait_idle(base)["status"] == "ready" and snap()["progress"]["i"] == i
     httpd.shutdown()
 
 

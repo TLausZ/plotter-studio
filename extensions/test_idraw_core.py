@@ -1,6 +1,7 @@
 """Self-test for idraw_core: python3 test_idraw_core.py"""
 import math
 import threading
+import time
 
 import idraw_core as core
 
@@ -252,6 +253,55 @@ def test_rotate_and_align():
     assert core.bbox([core.Layer("%note", [[(0, 0), (1, 1)]], skip=True)]) is None
 
 
+def test_pause():
+    """pause() waits after the current path with the pen up; a layer pause at the same place is one pause."""
+    def run(at, layers=(0, 0, 0, 0), pauses=None, then="resume"):
+        """Ask for a pause while path `at` is drawn; returns (plotter, drawn y values, pause events)."""
+        p, t, drawn = core.Plotter(), Capture(), []
+        p.connect(t)
+        strokes = [([(0, i), (5, i)], None, None, layers[i]) for i in range(4)]
+        move = p._move_abs
+        def spy(x, y, feed=None):
+            if x == 5:
+                drawn.append(y)
+                if y == at:
+                    p.pause()
+                    assert p.pausing
+            move(x, y, feed)
+        p._move_abs = spy
+        lift = p.pen_up
+        def pen_up():
+            lift()
+            if then == "stop in between" and p._pause.is_set() and len(drawn) == at + 1:
+                p.stop()                         # arrives just before the wait
+        p.pen_up = pen_up
+        p.start(p.plot_strokes, strokes, pauses)
+        waits = 0
+        t0 = time.time()
+        while p._worker.is_alive():
+            assert time.time() - t0 < 10, "hangs"
+            if p.status == "paused" and not p._resume.is_set():
+                waits += 1
+                assert p.z_up and not p.pausing
+                p.stop() if then == "stop" else p.resume()
+                while p.status == "paused" and p._worker.is_alive():
+                    time.sleep(0.001)
+            time.sleep(0.001)
+        ev = []
+        while not p.events.empty():
+            ev.append(p.events.get())
+        assert p.status == "ready", p.status
+        return drawn, [d for k, d in ev if k == "pause"], [d for k, d in ev if k == "done"], waits, p
+    assert run(1)[:4] == ([0, 1, 2, 3], [None], ["finished"], 1)
+    assert run(1, then="stop")[:4] == ([0, 1], [None], ["stopped"], 1)
+    assert run(1, then="stop in between")[0] == [0, 1]
+    assert run(1, (0, 0, 1, 1), {1: "red"})[:4] == ([0, 1, 2, 3], ["red"], ["finished"], 1)
+    drawn, pauses, _done, _waits, p = run(3)     # on the last path: nothing left to pause, not kept for the next plot
+    assert drawn == [0, 1, 2, 3] and pauses == []
+    p.start(lambda: None)
+    assert not p._pause.is_set()
+
+
 def test_sort_paths():
     import random
     rnd = random.Random(1)
@@ -296,4 +346,5 @@ if __name__ == "__main__":
     test_place_and_tests()
     test_rotate_and_align()
     test_sort_paths()
+    test_pause()
     print("ok")

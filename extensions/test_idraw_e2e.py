@@ -308,7 +308,7 @@ def check_plot_with_pause(page):
     page.click("button[data-cmd=plot]")
     expect(page.locator("#status")).to_have_text("plotting", timeout=10000)
     expect(page.locator("#overlay")).to_have_class(re.compile("show"), timeout=60000)
-    expect(page.locator("#pauseName")).to_have_text("!2 Detail red")
+    expect(page.locator("#pauseName")).to_have_text("Pause before layer !2 Detail red")
     expect(page.locator("#ptxt")).to_have_text(re.compile(r"^path \d+ / \d+ · \d+% done · ~\d+:\d\d min left$"))
     page.click("#pauseGo")
     expect(page.locator("#overlay")).not_to_have_class(re.compile("show"))
@@ -317,6 +317,34 @@ def check_plot_with_pause(page):
     n = page.evaluate("() => S.strokes.length")
     expect(page.locator("#strokes path.done")).to_have_count(n)   # drawing plus title block
     expect(page.locator("#ptxt")).to_have_text("path %d / %d · 100%% done" % (n, n))
+
+
+def check_pause_button(page):
+    """Pause in the Plot step: waits after the current path, the dialog survives a reload, Continue
+    finishes the plot; the button is there only while plotting."""
+    tab(page, 4)
+    page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]").uncheck()
+    page.wait_for_function("() => !S.layers[1].pause")
+    expect(page.locator("#pauseBtn")).to_have_count(0)
+    page.click("button[data-cmd=plot]")
+    page.click("#pauseBtn")
+    expect(page.locator("#overlay")).to_have_class(re.compile("show"), timeout=30000)
+    expect(page.locator("#pauseName")).to_have_text("Plot paused")
+    expect(page.locator("#status")).to_have_text("paused")
+    expect(page.locator("#penlbl")).to_have_text("pen up")
+    i, n = page.evaluate("() => [S.progress.i, S.strokes.length]")
+    assert 0 < i < n, (i, n)
+    page.reload()                                            # Continue must not get lost
+    expect(page.locator("#overlay")).to_have_class(re.compile("show"))
+    assert page.evaluate("() => S.progress.i") == i
+    page.click("#pauseGo")
+    expect(page.locator("#overlay")).not_to_have_class(re.compile("show"))
+    expect(page.locator("#log")).to_contain_text("Plot finished.", timeout=120000)
+    expect(page.locator("#status")).to_have_text("ready", timeout=15000)
+    expect(page.locator("#strokes path.done")).to_have_count(n)
+    expect(page.locator("#pauseBtn")).to_have_count(0)
+    page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]").check()
+    page.wait_for_function("() => S.layers[1].pause")
 
 
 def check_reset_button(page):
@@ -780,7 +808,7 @@ def check_drag_drawing(page):
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_units,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
-          check_plot_with_pause, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
+          check_plot_with_pause, check_pause_button, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
 

@@ -18,7 +18,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     Crops of single elements at device scale 2, on the demo drawing, A4 landscape, 1:1, iDraw A4,
     connected and homed: app-bar (status to Stop), open-svg, placement (Position, scale, rotation unfolded),
     layers, run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
-    pause-dialog (before "!2 Detail red"), board-tools (corner button and
+    pause (the button while plotting), pause-dialog (before "!2 Detail red"), board-tools (corner button and
     zoom), sheet-machine, splitter, command-reference,
     reset-dialog. The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
@@ -189,6 +189,8 @@ def ui_crops(page):
         pause.check()
     page.wait_for_function("() => S.layers[1].pause")
     page.click("button[data-cmd=plot]")
+    page.wait_for_selector("#pauseBtn")
+    shot("pause", page.locator("#pauseBtn"))
     page.wait_for_selector("#overlay.show", timeout=60000)
     shot("pause-dialog", clip=dialog("#overlay .dialog"))
     page.click("#pauseStop")

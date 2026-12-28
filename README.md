@@ -82,7 +82,7 @@ As of 2 October 2026. Working in the simulator:
 
 - all five steps, jog, pen, profiles, mm and inch
 - test drawings, including a stress test with 31'550 paths
-- plot with layer pause, stop and progress
+- plot with pause, layer pause, stop and progress
 - resume from path N, or plot a single path picked on the board
 - free placement: position, scale, rotation, align, drag on the board
 - plot time estimate that learns from the last real plot

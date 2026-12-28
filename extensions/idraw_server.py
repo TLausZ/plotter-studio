@@ -17,7 +17,7 @@ HTTP interface (all JSON, used by idraw_web.html; usable by other clients too):
 Commands: connect(port), disconnect, home, jog(dx,dy in mm), goto(x,y), raw(line), pen_up,
 pen_down, pen_toggle, nudge_z(delta), set_origin, release_motors, lock_motors,
 motors_off, frame(kind=paper|drawing), test(name), test_stroke, cycle, plot, stop,
-resume, set_profile(fields), load_profile(name), save_profile(name), set_paper(w,h,
+pause (after the current path), resume, set_profile(fields), load_profile(name), save_profile(name), set_paper(w,h,
 name,orient), set_pos_mode(mode), set_placement(mode: 1:1|center|fit), set_layer(index,enabled,pause),
 set_model(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|next; next = the corner button), load_test(name from tests/, "" = the document), reset,
 open_svg(name, data: the file in base64; replaces the document, a file that cannot be read changes nothing).
@@ -230,7 +230,7 @@ class Session:
         return {"status": p.status, "x": p.x, "y": p.y, "z_up": p.z_up, "homed": p.homed,
                 "origin_set": p.origin_set, "bounds_known": p.bounds_known,
                 "machine_origin": p.machine_origin, "motors_free": p.motors_free,
-                "model": p.model, "profile": p.profile, "busy": p.busy,
+                "model": p.model, "profile": p.profile, "busy": p.busy, "pausing": p.pausing,
                 "connected": p.connected,
                 "transport": p.transport.name if p.transport else None}
 
@@ -307,6 +307,11 @@ class Session:
             return {"ok": True}
         if cmd == "stop":
             p.stop()
+            return {"ok": True}
+        if cmd == "pause":
+            if p.status != "plotting":
+                return {"error": "Nothing to pause."}
+            p.pause()
             return {"ok": True}
         if cmd == "resume":
             self.pause_layer = None

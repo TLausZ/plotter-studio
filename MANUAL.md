@@ -126,6 +126,10 @@ Start plot starts. If paths leave the sheet or the machine travel, they are ambe
 
 <img src="docs/ui/run.png" alt="Run row: Start plot, Stop, the origin button ⌂, Trace drawing frame and the estimate of about 2 minutes" width="479">
 
+While the plot runs, a Pause button stands below the progress. The pen finishes the current path, lifts and waits, for example to clean the pen or to straighten the sheet. A dialog then offers Continue and Stop. A long path takes its time, and the button reads "Pausing after this path" until it is done. Stop is the faster way to halt: it takes effect after the current line, and Resume from N goes on from there.
+
+<img src="docs/ui/pause.png" alt="Pause button" width="82">
+
 The notice in the step and the question of Start plot when paths leave the sheet:
 
 <img src="docs/ui/outside-notice.png" alt="Amber notice: 6 of 165 paths leave the sheet (amber on the board). Move the origin, change the placement, or plot anyway." width="479">
