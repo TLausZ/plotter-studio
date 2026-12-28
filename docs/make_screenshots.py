@@ -16,7 +16,7 @@ docs/tests/<name>.png (MANUAL.md, "Test drawings"):
 
 docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element):
     Crops of single elements at device scale 2, on the demo drawing, A4 landscape, 1:1, iDraw A4,
-    connected and homed: app-bar (status to Stop), open-svg, placement (Position, scale, rotation unfolded),
+    connected and homed: app-bar (status to Stop), open-svg, paper-same, placement (Position, scale, rotation unfolded),
     layers, run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     pause (the button while plotting), pause-dialog (before "!2 Detail red"), board-tools (corner button and
     zoom), sheet-machine, splitter, command-reference,
@@ -26,7 +26,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     input line after a stopped plot), title-block (zoomed in on the board). Take them again
     with Shift-Cmd-4 on a Retina screen when these controls change.
 
-The other pictures (manual-connect, manual-paper, manual-pen, manual-steps) are cut from single
+docs/manual-paper.png is made here too. The other pictures (manual-connect, manual-pen, manual-steps) are cut from single
 steps of the panel and are not made by this script.
 """
 import glob
@@ -172,6 +172,8 @@ def ui_crops(page):
     shot("run", group("Run").locator(".row").first)
 
     tab(page, 1)
+    shot("paper-same", page.locator("#paperSame"))
+    shot("../manual-paper", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#fmt", "#orient", "#panel .hint")], pad=16))
     select(page, "#fmt", "A5")                                    # the A4 drawing at 1:1 leaves an A5 sheet
     tab(page, 4)
     page.wait_for_function("() => S.outside > 0")

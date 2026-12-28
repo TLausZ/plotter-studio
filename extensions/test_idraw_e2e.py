@@ -296,6 +296,36 @@ def check_paper_fields_and_orientation(page):
     wait_paper(page, "Custom", 300, 200)
 
 
+def check_paper_same_as_drawing(page):
+    """Paper step: the button takes the sheet from the drawing's page, also when it is turned; a page
+    without a known format becomes Custom."""
+    def drawing(name):
+        tab(page, 3)
+        select_cmd(page, "#testFile", name)
+        page.wait_for_function("n => S.test_file === n", arg=name)
+        tab(page, 1)
+    drawing("A3-portrait-pen-calibration.svg")
+    wait_paper(page, "A4", 297, 210)                       # nothing changes by itself
+    click_cmd(page, "#paperSame")
+    wait_paper(page, "A3", 297, 420)
+    expect(page.locator("#fmt")).to_have_value("A3")
+    expect(page.locator("#orient")).to_have_value("portrait")
+    page.evaluate("() => cmd('rotate', {step: 90})")
+    page.wait_for_function("() => S.tf.rot === 90")
+    click_cmd(page, "#paperSame")
+    wait_paper(page, "A3", 420, 297)
+    page.evaluate("() => cmd('rotate', {step: -90})")
+    page.wait_for_function("() => S.tf.rot === 0")
+    page.evaluate("() => { S.page = [123, 45]; }")
+    click_cmd(page, "#paperSame")
+    wait_paper(page, "Custom", 123, 45)
+    drawing("")
+    click_cmd(page, "#paperSame")
+    wait_paper(page, "A4", 297, 210)
+    page.evaluate("() => cmd('set_placement', {mode: '1:1'})")
+    page.wait_for_function("() => S.placement === '1:1'")
+
+
 def check_units(page):
     page.click("#units button[data-unit=cm]")
     expect(page.locator("#pos")).to_contain_text("cm")
@@ -351,7 +381,7 @@ def check_locked_while_plotting(page):
     """What changes the drawing is disabled while a plot runs or waits, in every step, and free afterwards."""
     tab(page, 4)
     ids = {4: ["#hiding", "#sorting", "button[data-pl=fit]", "#panel input[data-k=enabled] >> nth=0"],
-           3: ["#testFile"], 1: ["#fmt", "#orient", "#pw", "#paperApply"], 0: ["#model"]}
+           3: ["#testFile"], 1: ["#fmt", "#orient", "#pw", "#paperApply", "#paperSame"], 0: ["#model"]}
     header = ["#openBtn", "#resetBtn", "#tbpos"]
     click_cmd(page, "button[data-cmd=plot]")
     expect(page.locator("#overlay")).to_have_class(re.compile("show"), timeout=60000)   # waits before layer 2
@@ -836,7 +866,7 @@ def check_drag_drawing(page):
 
 
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
-          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_units,
+          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,

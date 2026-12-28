@@ -376,7 +376,7 @@ function renderSteps() {
   $('steps').querySelectorAll('li').forEach(li => li.onclick = () => showStep(+li.dataset.i));
 }
 // what changes the drawing is locked while a plot runs or waits, as PLOT_LOCKED in idraw_server.py
-const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#testFile,#fmt,#orient,#pw,#ph,#paperApply,#model';
+const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#testFile,#fmt,#orient,#pw,#ph,#paperApply,#paperSame,#model';
 const running = st => st.status === 'plotting' || st.status === 'paused';
 const LOCK_HINT = 'Locked while plotting';
 function renderReadout() {
@@ -429,7 +429,8 @@ function renderPanel() {
     const fmts = Object.keys(S.formats).concat(['Custom']);
     h = hdr('Paper', 'Tape the sheet to the table. Choose its size and tell the software where its top-left corner is.')
       + grp('Sheet', `<div class="row">${sel('fmt', 'Format', fmts, S.paper_name)}${sel('orient', 'Orientation', ['landscape', 'portrait'], S.orient, 'w', '')}</div>
-        <div class="row">${tf('pw', 'Width', toU(S.paper[0]), {suffix: u()})}${tf('ph', 'Height', toU(S.paper[1]), {suffix: u()})}<button class="btn outlined" id="paperApply">Apply</button></div>`)
+        <div class="row">${tf('pw', 'Width', toU(S.paper[0]), {suffix: u()})}${tf('ph', 'Height', toU(S.paper[1]), {suffix: u()})}<button class="btn outlined" id="paperApply">Apply</button></div>
+        <div class="row"><button class="btn outlined" id="paperSame" title="Take size and orientation from the page of the open drawing" ${S.svg_name === '(no SVG)' ? 'disabled' : ''}>Same as drawing</button></div>`)
       + grp('Paper position', `<label class="radio"><input type="radio" name="pm" value="corner" ${S.pos_mode === 'corner' ? 'checked' : ''}>Against the stop corner (origin = home)</label>
         <label class="radio"><input type="radio" name="pm" value="jog" ${S.pos_mode === 'jog' ? 'checked' : ''}>Jog the pen to the paper corner</label>
         <label class="radio"><input type="radio" name="pm" value="hand" ${S.pos_mode === 'hand' ? 'checked' : ''}>Push the carriage to the corner by hand</label>`)
@@ -516,7 +517,7 @@ function outsideMsg() {
   const n = S.strokes.length;
   let t = S.beyond ? `${S.beyond} of ${n} paths exceed the machine travel; the firmware stops at its limit. ` : '';
   if (S.outside) t += `${S.outside} of ${n} paths leave the sheet (amber on the board). `;
-  return `<div class="msg" style="color:var(--md-amber)">${t}Move the origin, change the placement, or plot anyway.</div>`;
+  return `<div class="msg" style="color:var(--md-amber)">${t}Change the sheet in step 2 or the placement, move the origin, or plot anyway.</div>`;
 }
 function wireResume() {
   const hb = $('hiding'); if (hb) hb.onchange = () => cmd('set_hiding', {on: hb.checked});
@@ -587,7 +588,7 @@ function wirePanel() {
   on('plR', 'change', e => cmd('set_transform', {rot: parseFloat(e.target.value)}));   // the server rounds to 15°
   on('plM', 'change', e => { const v = fromU(e.target.value); if (v >= 0) alignMargin = v; renderPanel(); });
   on('testFile', 'change', () => cmd('load_test', {name: $('testFile').value}));
-  on('fmt', 'change', applyPaper); on('orient', 'change', applyPaper); on('paperApply', 'click', () => applyPaper(true));
+  on('fmt', 'change', applyPaper); on('orient', 'change', applyPaper); on('paperApply', 'click', () => applyPaper(true)); on('paperSame', 'click', paperFromDrawing);
   on('prof', 'change', e => cmd('load_profile', {name: e.target.value}));
   on('profSave', 'click', () => { pushProfileFields(); cmd('save_profile', {name: $('profName').value}); });
   on('profSave2', 'click', () => { pushProfileFields(); cmd('save_profile', {}); });
@@ -613,6 +614,13 @@ function applyPaper(custom) {
   else { [w, h] = S.formats[name]; if (orient === 'portrait') [w, h] = [h, w]; }
   if (!(w > 0 && h > 0)) return;
   cmd('set_paper', {w, h, name: custom === true ? 'Custom' : name, orient});
+}
+function paperFromDrawing() {   // the drawing's page, as it lies on the sheet; Custom if no format is within 0.5 mm
+  let [w, h] = S.page; if (S.tf.rot % 180 === 90) [w, h] = [h, w];
+  const long = Math.max(w, h), short = Math.min(w, h), orient = h > w ? 'portrait' : 'landscape';
+  const name = Object.keys(S.formats).find(n => Math.abs(S.formats[n][0] - long) < 0.5 && Math.abs(S.formats[n][1] - short) < 0.5);
+  if (name) { [w, h] = S.formats[name]; if (orient === 'portrait') [w, h] = [h, w]; }
+  cmd('set_paper', {w, h, name: name || 'Custom', orient});
 }
 function jog(x, y) { const s = JOG[u()][jogIdx] * UNIT[u()]; cmd('jog', {dx: x * s, dy: y * s}); }
 

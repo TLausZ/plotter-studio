@@ -68,7 +68,9 @@ Home moves the carriage to the reference corner and sets the origin there. After
 
 ### Paper
 
-Tape the sheet to the table. Choose the format and orientation, or "Custom" and type width and height, then Apply.
+Tape the sheet to the table. Choose the format and orientation, or "Custom" and type width and height, then Apply. Same as drawing takes size and orientation from the page of the open drawing. Opening another drawing does not change the sheet by itself.
+
+<img src="docs/ui/paper-same.png" alt="Same as drawing button" width="151">
 
 Then tell the software where the top-left corner of the sheet is. There are three ways:
 
@@ -78,7 +80,7 @@ Then tell the software where the top-left corner of the sheet is. There are thre
 
 Trace frame moves around the sheet with the pen up, so you can check the position.
 
-<img src="docs/manual-paper.png" alt="Paper step: A4 landscape, jog to the paper corner with Set origin here and Trace frame" width="420">
+<img src="docs/manual-paper.png" alt="Paper step: A4 landscape, Same as drawing, jog to the paper corner with Set origin here and Trace frame" width="420">
 
 ### Pen
 
@@ -134,7 +136,7 @@ Until the plot has ended, everything that changes the drawing is locked: placeme
 
 The notice in the step and the question of Start plot when paths leave the sheet:
 
-<img src="docs/ui/outside-notice.png" alt="Amber notice: 6 of 165 paths leave the sheet (amber on the board). Move the origin, change the placement, or plot anyway." width="479">
+<img src="docs/ui/outside-notice.png" alt="Amber notice: 6 of 165 paths leave the sheet (amber on the board). Change the sheet in step 2 or the placement, move the origin, or plot anyway." width="479">
 
 <img src="docs/ui/outside-dialog.png" alt="Dialog Plot outside the sheet? with the buttons Cancel and Plot anyway" width="480">
 
