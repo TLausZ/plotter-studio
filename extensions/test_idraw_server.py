@@ -66,9 +66,33 @@ def open_svg():
     assert travel() < before / 5 and snap()["sorting"] and snap()["layers"][0]["pause"], (travel(), before)
     assert idraw_server.core.load_settings()["sorting"] is True
     assert cmd("set_sorting", on=False) == {"ok": True} and snap()["strokes"] == order
+    gaps = b"""<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><path d="M10 10H20"/>
+        <path d="M20.2 10H30"/><path d="M30.5 10H40"/><path d="M60 10H70"/></svg>"""
+    assert send("gaps.svg", gaps) == {"ok": True}             # joining: gaps 0.2, 0.5 and 20 mm
+    cmd("set_title_block", corner="off")
+    count = lambda: len(snap()["strokes"])
+    assert count() == 4 and snap()["join_gain"] == [4, 3]     # known while it is off
+    assert cmd("set_joining", on=True) == {"ok": True} and count() == 3 and snap()["layers"][0]["n"] == 3
+    assert idraw_server.core.load_settings()["joining"] is True
+    cmd("set_profile", line_width=0.6)
+    assert count() == 2
+    cmd("set_transform", scale=2)                             # the gaps on the paper count: 0.4 and 1 mm
+    assert count() == 3
+    cmd("set_placement", mode="1:1")
+    ses = idraw_server.Handler.session
+    ses.progress = {"i": 1, "n": 2, "done": 1, "total": 2, "eta": None}      # stopped after path 1 of 2
+    cmd("set_profile", line_width=0.3)
+    assert count() == 2 and ses.progress                      # another pen for the rest: the numbers stay
+    cmd("set_transform", scale=2)
+    assert count() == 4 and ses.progress is None, count()
+    cmd("set_placement", mode="1:1")
+    assert cmd("set_joining", on=False) == {"ok": True} and count() == 4
+    cmd("set_title_block", corner="br")
+    send("Z\u00fcrich_b_.svg", demo)
     cmd("load_test", name="")
     assert cmd("connect", port="Simulation") == {"ok": True} and cmd("home") == {"ok": True}
     assert "error" in cmd("set_sorting", on=True) and not snap()["sorting"]
+    assert "error" in cmd("set_joining", on=True) and not snap()["joining"]
     assert "error" in send("busy.svg", demo)                 # not while the machine moves
     wait_idle(base)
     assert "error" in cmd("pause")                           # nothing runs

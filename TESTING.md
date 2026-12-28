@@ -16,6 +16,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | steps_in_messages_are_links | "step N" in the four messages that name a step opens it, by mouse and keyboard; the small window closes |
 | errors_stay_in_a_window | an error opens a window over the board that stays until closed; a connection lost during a plot shows the reason and a link to step 1; Stop, steps and board tools stay free |
 | busy_lights_up_the_status | a command refused while the carriage moves lights up the status chip; a held key adds one line to the log |
+| join_paths | the pen lifts saved beside the box, gaps up to the pen width joined, following a new pen width without disturbing the Pen step, separate again when off |
 | nothing_is_silent_without_connection | without a connection every key, the console and every button that moves the machine show "Not connected"; the buttons are collected from the page, new ones are covered |
 | connect_and_home | disconnect, status chip, the "Not connected" window leaves step 1 free to click and closes on connecting, a held key logs once, connect to Simulation, home, position 0/0, pen unknown |
 | steps_fit_without_scrolling | each of the four steps fits the panel at 1280 × 690 |
@@ -87,6 +88,7 @@ For the first runs on an iDraw H A1, from harmless to serious. Go on only when a
 - [ ] A4-landscape-pen-height and A4-landscape-speed-rows: choose height and feed rates, save the profile.
 - [ ] The demo drawing with the pause before layer 2: change the pen, Continue.
 - [ ] Is the pen up and at rest when the pause dialog appears? If it still moves, the board works through its buffer. Write down for how long.
+- [ ] A drawing with and without Join paths: no visible bridges, fewer pen lifts.
 - [ ] The same drawing with and without Sort paths: same picture, compare the time with the estimate.
 
 ### Faults

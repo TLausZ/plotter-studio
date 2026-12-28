@@ -24,6 +24,7 @@ set_model(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|next; n
 open_svg(name, data: the file in base64; replaces the document, a file that cannot be read changes nothing).
     plot takes an optional "start" (stroke index) to resume or replot from that path, and an
     optional "end" (stroke index to stop before; start + 1 plots only that path, without layer pauses).
+    set_joining(on): paths of a layer that follow each other with a gap up to the pen width become one.
     set_sorting(on): paths within each layer in the order with less pen-up travel, or as in the document.
     Commands that change the drawing are refused while a plot runs or is paused (PLOT_LOCKED).
     set_hiding(on): hidden-line removal, lines behind filled shapes are dropped on load.
@@ -60,7 +61,7 @@ HTML_FILE = os.path.join(HERE, "idraw_web.html")
 # commands that change the paths or their order: refused while a plot runs or waits, because board,
 # progress and resume count the paths as they were at the start. LOCKED in idraw_web.html matches.
 PLOT_LOCKED = {"set_paper", "set_placement", "set_transform", "move_by", "rotate", "align", "set_layer", "set_hiding",
-               "set_sorting", "load_test", "open_svg", "set_title_block", "set_model", "reset", "delete_profile"}
+               "set_sorting", "set_joining", "load_test", "open_svg", "set_title_block", "set_model", "reset", "delete_profile"}
 
 
 class Session:
@@ -81,6 +82,9 @@ class Session:
         self.tb_last = self.settings.get("tb_last", "br")       # where turning it on puts it: the box, or the corner button from off
         self.hiding = bool(self.settings.get("hiding", False))  # hidden-line removal on load
         self.sorting = bool(self.settings.get("sorting", False))  # paths sorted for less travel
+        self.joining = bool(self.settings.get("joining", False))  # paths with a gap up to the pen width drawn as one
+        self.join_gap = self.join_scale = None                    # pen width and scale the paths were joined with
+        self.join_gain = [0, 0]                                   # paths of the enabled layers without and with joining
         self.tb_boxes = []                                    # [label, x, y, w, h] of its rows, for the clicks on the board
         self.tb_layer = core.Layer("Title block", [])          # virtual last layer, shown and plotted unless tb_corner is off
         self.placement = "1:1"     # a preset (core.PLACEMENTS) or "custom", which uses self.tf
@@ -219,11 +223,31 @@ class Session:
     def placed(self):
         """Placed SVG layers plus the title block as a virtual last layer (when shown)."""
         layers = core.place(self.layers, self.page, self.cur_tf())
+        self.join(layers)
         if self.tb_corner == "off":
             return layers
         if not self.plotting:   # unit and pen profile may change during a plot; the block shows what is being drawn
             self.tb_layer.paths, self.tb_boxes = core.title_block(self.paper, self.tb_corner, self.tb_rows())
         return layers + [self.tb_layer]
+
+    def join(self, layers):
+        """Join the placed paths (gaps in mm on the paper). A plot and its resume count the paths, so the
+        pen width of the plot stays in use until it is finished, also when another pen is loaded."""
+        scale = self.cur_tf()["scale"]
+        if not self.plotting:
+            if self.joining and scale != self.join_scale:
+                self.progress = None        # other gaps, other path numbers
+            self.join_scale = scale
+            if self.join_gap is None or not (self.progress and 0 < self.progress["i"] < self.progress["n"]):
+                self.join_gap = self.plotter.profile["line_width"]
+        self.join_gain = [0, 0]
+        for lyr in layers:
+            joined = core.join_paths(lyr.paths, self.join_gap)
+            if lyr.enabled:
+                self.join_gain[0] += len(lyr.paths)
+                self.join_gain[1] += len(joined)
+            if self.joining:
+                lyr.paths = joined
 
     def tb_rows(self):
         """Label/value rows of the title block, ASCII only (single-stroke font)."""
@@ -254,7 +278,8 @@ class Session:
 
     def snapshot(self):
         p = self.plotter
-        strokes, _pauses = p.strokes_from_layers(self.placed())
+        placed = self.placed()
+        strokes, _pauses = p.strokes_from_layers(placed)
         sheet = (0, 0, self.paper[0], self.paper[1])
         machine = None
         if p.bounds_known:
@@ -271,11 +296,12 @@ class Session:
             "tf": self.cur_tf(), "content": self.content(),
             "tb_index": len(self.layers) if self.tb_corner != "off" else None,   # stroke layer index of the title block
             "page": self.page, "svg_name": self.svg_name, "svg_error": self.svg_error,
-            "layers": [{"name": l.name, "enabled": l.enabled, "pause": l.pause, "n": len(l.paths)} for l in self.layers]
+            "layers": [{"name": l.name, "enabled": l.enabled, "pause": l.pause, "n": len(l.paths)} for l in placed[:len(self.layers)]]
                       + [{"name": self.tb_layer.name, "enabled": self.tb_corner != "off", "pause": self.tb_layer.pause,
                           "n": len(self.tb_layer.paths) if self.tb_corner != "off" else None}],   # Plot box = title block on/off
             "tb_boxes": self.tb_boxes if self.tb_corner != "off" else [],
             "tb_corner": self.tb_corner, "hiding": self.hiding, "sorting": self.sorting,
+            "joining": self.joining, "join_gain": self.join_gain, "join_gap": self.join_gap,
             "sort_gain": [d * self.cur_tf()["scale"] for d in core.sort_gain(self.layers)],   # travel as in the file, sorted
             "pen_s": p.pen_seconds, "time_factor": self.settings.get("time_factor", {}).get(p.model),   # plot time estimate
             "test_files": self.test_files(), "test_file": self.test_file,
@@ -292,6 +318,7 @@ class Session:
         self.settings.update(unit=self.unit, paper=self.paper, paper_name=self.paper_name,
                              orient=self.orient, pos_mode=self.pos_mode, model=self.plotter.model,
                              tb_corner=self.tb_corner, tb_last=self.tb_last, hiding=self.hiding, sorting=self.sorting,
+                             joining=self.joining,
                              last_profile=self.profile_name)
         core.save_settings(self.settings)
 
@@ -399,6 +426,7 @@ class Session:
 
         # settings; these do not move the machine except a live pen height change
         if cmd == "set_profile":
+            width = p.profile["line_width"]
             for k in ("pen_up", "pen_down", "feed_draw", "feed_travel", "line_width"):
                 if k in a:
                     p.profile[k] = float(a[k]) if k in ("pen_up", "pen_down", "line_width") else int(float(a[k]))
@@ -406,6 +434,8 @@ class Session:
             if key in a and p.connected and not p.busy and p.z_up is not None:
                 p.start(p.pen_up if p.z_up else p.pen_down) if key == "pen_down" else p.start(p.pen_up)
             p.emit("state", None)
+            if self.joining and p.profile["line_width"] != width and not self.plotting:
+                self.broadcast("snapshot", self.snapshot())     # other paths are joined
             return {"ok": True}
         if cmd == "load_profile":
             name = a.get("name")
@@ -516,6 +546,13 @@ class Session:
             self.sorting = bool(a.get("on"))
             self.progress = None
             core.sort_layers(self.layers, self.sorting)
+            self.save()
+            return {"ok": True}
+        if cmd == "set_joining":
+            if p.busy:      # the running plot counts the paths as they were
+                return {"error": "Busy: wait for the current operation or press Stop."}
+            self.joining = bool(a.get("on"))
+            self.progress = None
             self.save()
             return {"ok": True}
         if cmd == "load_test":
@@ -648,7 +685,7 @@ class Handler(BaseHTTPRequestHandler):
         # settings commands change what the preview shows; push a fresh snapshot
         if args.get("cmd") in ("set_paper", "set_placement", "set_layer", "load_profile",
                                "set_unit", "set_pos_mode", "connect", "disconnect", "set_model",
-                               "set_title_block", "save_profile", "delete_profile", "reset", "load_test", "open_svg", "set_hiding", "set_sorting",
+                               "set_title_block", "save_profile", "delete_profile", "reset", "load_test", "open_svg", "set_hiding", "set_sorting", "set_joining",
                                "set_transform", "move_by", "rotate", "align"):
             self.session.broadcast("snapshot", self.session.snapshot())
         err = result.get("error", "")   # after the snapshot: the page adds the line itself

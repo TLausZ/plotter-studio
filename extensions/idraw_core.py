@@ -636,6 +636,18 @@ def sort_layers(layers, on):
         lyr.paths = lyr.sorted if on else lyr.source
 
 
+def join_paths(paths, gap):
+    """Paths whose start is at most gap mm from the end of the one before become one path with it, so the
+    pen stays down. The order and the direction stay; the bridge is a straight line."""
+    out = []
+    for p in paths:
+        if p and out and out[-1] and math.dist(out[-1][-1], p[0]) <= gap + 1e-9:
+            out[-1].extend(p[1:] if p[0] == out[-1][-1] else p)
+        else:
+            out.append(list(p))     # a copy: the paths given stay as they are
+    return out
+
+
 def sort_gain(layers):
     """Pen-up travel through the enabled layers in document order and sorted, in mm of the drawing."""
     on = [lyr for lyr in layers if lyr.enabled]

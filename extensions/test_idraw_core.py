@@ -316,6 +316,16 @@ def test_pause():
     assert not p._pause.is_set()
 
 
+def test_join_paths():
+    a, b, c, d = [(0, 0), (1, 0)], [(1, 0), (2, 0)], [(2.3, 0), (3, 0)], [(3.31, 0), (4, 0)]
+    given = [list(p) for p in (a, b, c, d)]
+    got = core.join_paths([a, b, c, d], 0.3)
+    assert got == [[(0, 0), (1, 0), (2, 0), (2.3, 0), (3, 0)], d], got     # 0 and 0.3 joined, 0.31 not
+    assert [a, b, c, d] == given                                          # the originals stay
+    assert core.join_paths([b, a], 0.3) == [b, a]                         # neither turned nor reordered
+    assert core.join_paths([], 1) == [] and core.join_paths([[], a, []], 1) == [[], a, []]
+
+
 def test_sort_paths():
     import random
     rnd = random.Random(1)
@@ -363,5 +373,6 @@ if __name__ == "__main__":
     test_place_and_tests()
     test_rotate_and_align()
     test_sort_paths()
+    test_join_paths()
     test_pause()
     print("ok")

@@ -17,7 +17,7 @@ docs/tests/<name>.png (MANUAL.md, "Test drawings"):
 docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element):
     Crops of single elements at device scale 2, on the demo drawing, A4 landscape, 1:1, iDraw A4,
     connected and homed: app-bar (status to Stop), profile, open-svg, paper-same, placement (Position, scale, rotation unfolded),
-    layers, sort-result (Sort paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
+    layers, sort-result and join-result (Sort paths, Join paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     stop (the app bar while plotting), pause (the button while plotting), pause-dialog (before "!2 Detail red"), follow (on, at 3x), board-tools (corner button and
     zoom), title-block, sheet-machine, machine-unknown (after Release motors), status-busy, error, not-connected, splitter, command-reference,
     reset-dialog. The MANUAL.md width of each is half its pixel width.
@@ -184,7 +184,10 @@ def ui_crops(page):
     tab(page, 3)
     page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
     page.evaluate("() => $('sortGain').click()")                # as a tap: shot() moves the mouse away
-    shot("sort-result", clip=around([page.locator(s).bounding_box() for s in ("#hiding", "#sortGain", "#sortPop")]))
+    shot("sort-result", clip=around([page.locator(s).bounding_box() for s in ("#sorting", "#sortGain", "#sortPop")]))
+    page.mouse.click(5, 5)
+    page.evaluate("() => $('joinGain').click()")
+    shot("join-result", clip=around([page.locator(s).bounding_box() for s in ("#joining", "#joinGain", "#joinPop")]))
     page.mouse.click(5, 5)
     tab(page, 2)
     select(page, "#testFile", "")

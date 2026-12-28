@@ -166,7 +166,7 @@ details#adj{margin:4px 0 8px} details#adj summary{display:flex;align-items:cente
 .hint kbd .icon{width:12px;height:12px;vertical-align:-2px}
 .hint kbd{font-family:var(--f-mono);border:1px solid var(--md-outline-variant);border-radius:4px;padding:0 4px;background:var(--md-surface)}
 .layers{width:100%;border-collapse:collapse;margin-bottom:8px}
-.layers td,.layers th{padding:8px;border-bottom:1px solid var(--md-outline-variant);text-align:left}
+.layers td,.layers th{padding:6px 8px;border-bottom:1px solid var(--md-outline-variant);text-align:left}
 .layers th{font:500 12px/16px var(--f);letter-spacing:.5px;color:var(--md-on-surface-variant)}
 .layers td{font:400 14px/20px var(--f)}
 .progress{height:4px;border-radius:2px;background:var(--md-surface-container-highest);margin:16px 0 8px;position:relative;overflow:hidden}
@@ -239,6 +239,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
   <button class="btn outlined" id="stop" title="Stop after the current line (Esc)">Stop</button>
 </header>
 <div id="sortPop" class="pop" popover></div>
+<div id="joinPop" class="pop" popover></div>
 <div id="rangePop" class="pop" popover role="status"></div>
 <div id="connPop" class="pop" popover role="alert"><p>Not connected</p>Choose the port and click Connect in <button class="link" data-goto="0">step 1</button> first.</div>
 <div id="errPop" class="pop" popover="manual" role="alert"><button class="btn icon-btn" id="errClose" aria-label="Close"></button><p>Error</p><div id="errText"></div>
@@ -350,9 +351,9 @@ function busyOff() {
 }
 $('busyDlg').addEventListener('cancel', e => e.preventDefault());   // Esc does not hide work in progress
 const SNAP_CMDS = ['set_paper', 'set_placement', 'set_layer', 'load_profile', 'set_unit', 'set_pos_mode', 'connect', 'disconnect', 'set_model',
-  'set_title_block', 'save_profile', 'delete_profile', 'reset', 'load_test', 'open_svg', 'set_hiding', 'set_sorting', 'set_transform', 'move_by', 'rotate', 'align'];   // as in idraw_server.py
+  'set_title_block', 'save_profile', 'delete_profile', 'reset', 'load_test', 'open_svg', 'set_hiding', 'set_sorting', 'set_joining', 'set_transform', 'move_by', 'rotate', 'align'];   // as in idraw_server.py
 const busyTitle = (name, args) => name === 'load_test' || name === 'open_svg' ? 'Loading ' + (args.name || S.svg_name)
-  : name === 'set_hiding' ? (args.on ? 'Removing hidden lines' : 'Loading all lines') : name === 'set_sorting' ? 'Sorting paths' : 'Working';
+  : name === 'set_hiding' ? (args.on ? 'Removing hidden lines' : 'Loading all lines') : name === 'set_sorting' ? 'Sorting paths' : name === 'set_joining' ? 'Joining paths' : 'Working';
 async function cmd(name, args) {
   args = args || {};
   busyOn(busyTitle(name, args));
@@ -397,12 +398,15 @@ function notConnected() {   // under the step "1 Connect", which stays free to c
   p.style.top = r.bottom + 4 + 'px'; p.style.left = r.left + 8 + 'px';
   p.showPopover(); return true;
 }
+let penStepStays = false;
 function connectEvents() {
   const es = new EventSource('/api/events');
   const onSnapshot = data => {
     const prev = S; S = JSON.parse(data); done = S.progress ? S.progress.i : 0; pick = null;
     if (prev && (prev.svg_name !== S.svg_name || prev.test_file !== S.test_file)) { trace.length = 0; fitView(); }   // another drawing: old journey and zoom are meaningless
-    renderAll();
+    // another pen width joins other paths and sends a snapshot: the fields of the Pen step may be in use, leave them
+    const same = o => JSON.stringify([o.profile_name, Object.keys(o.profiles), o.unit]);
+    penStepStays = !!prev && step === 2 && same(prev) === same(S); renderAll(); penStepStays = false;
     snaps++; if (snapWait) { snapWait(); snapWait = null; }
   };
   es.addEventListener('snapshot', e => {
@@ -433,7 +437,7 @@ function renderAll() {
   $('log').textContent = S.log.join('\n') + '\n'; $('log').scrollTop = 1e9;
   $('unit').value = S.unit;
   $('testFile').innerHTML = `<optgroup label="Document">${opt(['', S.doc_name || '(none)'], S.test_file)}</optgroup><optgroup label="Test drawings">${S.test_files.map(f => opt(f, S.test_file)).join('')}</optgroup>`;
-  renderSteps(); renderPanel(); renderReadout(); renderPreview();
+  renderSteps(); if (!penStepStays) renderPanel(); renderReadout(); renderPreview();
   renderPause();
 }
 // from the state, so every open page shows and closes it, also after a reload
@@ -449,7 +453,7 @@ function renderSteps() {
   $('steps').querySelectorAll('li').forEach(li => li.onclick = () => showStep(+li.dataset.i));
 }
 // what changes the drawing is locked while a plot runs or waits, as PLOT_LOCKED in idraw_server.py
-const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#fmt,#orient,#pw,#ph,#paperApply,#paperSame,#model';
+const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#joining,#fmt,#orient,#pw,#ph,#paperApply,#paperSame,#model';
 const running = st => st.status === 'plotting' || st.status === 'paused';
 const LOCK_HINT = 'Locked while plotting';
 function lockProfDel() {   // also without redrawing the Pen step, whose other fields stay free while plotting
@@ -534,7 +538,9 @@ function renderPanel() {
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>
         ${adjustHtml()}
         ${st.origin_set ? '' : `<div class="msg">Origin not set. Go to ${stepLink(1)}, or plot from the current position.</div>`}${outsideMsg()}`)
-      + grp('Layers', `<div class="row"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label>${sortHtml()}</div>
+      + grp('Layers', `<div class="row" style="margin-bottom:0"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label></div>
+        <div class="row"><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label>${sortHtml()}
+        <label class="row" title="Fewer pen lifts: a path that starts where the one before it ends, at most a pen width away, is drawn on without lifting the pen"><input type="checkbox" id="joining" ${S.joining ? 'checked' : ''}> Join paths</label>${joinHtml()}</div>
         <table class="layers"><tr><th>Plot</th><th>Pause before</th><th>Layer · paths</th></tr>${rows || '<tr><td colspan="3">No layers. Open an SVG with paths.</td></tr>'}</table>`)
       + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">${icon('origin')}</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
         ${p ? `<div class="progress"><i id="pbar" style="width:${pct}%"></i></div><div class="mono body-small" id="ptxt">${progressText()}</div>` : ''}
@@ -542,7 +548,7 @@ function renderPanel() {
         <div class="row"><button class="btn icon-btn outlined" data-step="-1" aria-label="Previous path" title="Previous path; hold to run back">${icon('prev')}</button><input id="pickN" class="pickn mono" inputmode="numeric" value="${pickIdx() + 1}" aria-label="Path number" title="Path 1 to ${S.strokes.length}; Enter picks it"><button class="btn icon-btn outlined" data-step="1" aria-label="Next path" title="Next path; hold to run on">${icon('next')}</button><button class="btn outlined" id="resumeBtn" title="Plot from this path to the end; the paths before count as done">Resume from ${pickIdx() + 1}</button><button class="btn outlined" id="onlyBtn" title="Plot just this path, for a line the pen skipped">Plot this path</button></div>` : ''}
         ${st.status === 'plotting' ? `<div class="row"><button class="btn outlined" id="pauseBtn" data-cmd="pause" title="Lift the pen after the current path and wait" ${st.pausing ? 'disabled' : ''}>${st.pausing ? 'Pausing after this path' : 'Pause'}</button></div>` : ''}`);
   }
-  if ($('sortPop').matches(':popover-open')) $('sortPop').hidePopover();   // its button is replaced
+  for (const [, pop] of GAINS) if ($(pop).matches(':popover-open')) $(pop).hidePopover();   // its button is replaced
   $('panel').innerHTML = h;
   if (running(st)) $('panel').querySelectorAll(LOCKED).forEach(e => { e.disabled = true; e.title = LOCK_HINT; });   // the next render frees them
   wirePanel();
@@ -577,20 +583,30 @@ function estimate() {
   return t;
 }
 const dur = s => { const m = Math.round(s / 60); return s < 59.5 ? `${Math.round(s)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };   // 48 s, 12 min, 3 h 48 min
-// what Sort paths saves, or would save while it is off: the travel next to the box, details and time in a popover (hover, tap)
+// what Sort paths and Join paths save, or would save while they are off: a number next to the box, details and time in a popover (hover, tap)
+function gainHtml(id, pop, title, rows, on, none, less, seconds, label) {
+  const t = none ? 'nothing' : '≈ ' + dur(seconds * (S.time_factor || 1));
+  $(pop).innerHTML = `<p>${title}</p><dl>${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}<dt>${on ? 'saves' : 'would save'}</dt><dd>${t}</dd></dl>`;
+  return `<button class="gain" id="${id}" popovertarget="${pop}" popovertargetaction="show" aria-label="${label}, details">${none ? 'no gain' : on ? '−' + less : 'can save ' + less}</button>`;
+}
 function sortHtml() {
   const [a, b] = S.sort_gain; if (!a) return '';
   const ft = S.unit === 'in', num = mm => (mm / (ft ? 304.8 : 1000)).toFixed(1), len = n => n + (ft ? ' ft' : ' m');
   const less = (num(a) - num(b)).toFixed(1), none = a - b < a * 0.01 || +less === 0;   // from the rounded values, so the popover adds up
-  const t = none ? 'nothing' : '≈ ' + dur((a - b) / S.state.profile.feed_travel * 60 * (S.time_factor || 1));
-  $('sortPop').innerHTML = `<p>Travel with the pen up</p><dl><dt>as in the file</dt><dd>${len(num(a))}</dd><dt>sorted</dt><dd>${len(num(b))}</dd><dt>${S.sorting ? 'saves' : 'would save'}</dt><dd>${t}</dd></dl>`;
-  return `<button class="gain" id="sortGain" popovertarget="sortPop" popovertargetaction="show" aria-label="Travel saved by sorting, details">${none ? 'no gain' : S.sorting ? '−' + len(less) : 'can save ' + len(less)}</button>`;
+  return gainHtml('sortGain', 'sortPop', 'Travel with the pen up', [['as in the file', len(num(a))], ['sorted', len(num(b))]], S.sorting, none, len(less),
+    (a - b) / S.state.profile.feed_travel * 60, 'Travel saved by sorting');
 }
-$('sortPop').addEventListener('beforetoggle', e => {   // under the number, inside the window
-  const b = $('sortGain'); if (e.newState !== 'open' || !b) return;
-  const r = b.getBoundingClientRect(), p = $('sortPop').style;
+function joinHtml() {
+  const [a, b] = S.join_gain, n = a - b; if (!a) return '';
+  return gainHtml('joinGain', 'joinPop', `Pen lifts, gaps up to ${+S.join_gap.toFixed(2)} mm joined`, [['separate', a], ['joined', b]], S.joining, !n, n + (n === 1 ? ' lift' : ' lifts'),
+    2 * S.pen_s * n, 'Pen lifts saved by joining');
+}
+const GAINS = [['sortGain', 'sortPop'], ['joinGain', 'joinPop']];
+GAINS.forEach(([btn, pop]) => $(pop).addEventListener('beforetoggle', e => {   // under the number, inside the window
+  const b = $(btn); if (e.newState !== 'open' || !b) return;
+  const r = b.getBoundingClientRect(), p = $(pop).style;
   p.top = r.bottom + 4 + 'px'; p.right = Math.max(8, innerWidth - r.right) + 'px';
-});
+}));
 function estimateHtml() {
   if (!S.strokes.length) return '';
   const t = estimate(), f = S.time_factor || 1;
@@ -613,10 +629,11 @@ function outsideMsg() {
 }
 function wireResume() {
   const hb = $('hiding'); if (hb) hb.onchange = () => cmd('set_hiding', {on: hb.checked});
-  const sg = $('sortGain'); if (sg) {   // a mouse opens it by pointing, a finger by tapping
-    sg.onpointerenter = e => { if (e.pointerType === 'mouse') $('sortPop').showPopover(); };
-    sg.onpointerleave = e => { if (e.pointerType === 'mouse') $('sortPop').hidePopover(); };
+  for (const [btn, pop] of GAINS) if ($(btn)) {   // a mouse opens it by pointing, a finger by tapping
+    $(btn).onpointerenter = e => { if (e.pointerType === 'mouse') $(pop).showPopover(); };
+    $(btn).onpointerleave = e => { if (e.pointerType === 'mouse') $(pop).hidePopover(); };
   }
+  const jb = $('joining'); if (jb) jb.onchange = () => cmd('set_joining', {on: jb.checked});
   const sb = $('sorting'); if (sb) sb.onchange = () => cmd('set_sorting', {on: sb.checked});
   const r = $('resumeAt'); if (!r) return;
   r.oninput = () => setPick(+r.value);

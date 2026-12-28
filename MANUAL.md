@@ -110,7 +110,7 @@ Position, scale, rotation (click to unfold) places the drawing freely. X and Y a
 
 Layers lists the layers of the document with their number of paths. Untick a layer to skip it. Tick "Pause before" to stop before a layer, for example to change the pen; a dialog asks to continue. Layer names in Inkscape set the defaults: a name starting with `!` pauses before the layer, a name starting with `%` is a note layer and is never plotted. The last row, Title block, is the title block from the board. Its Plot box and the corner button on the board show the same thing: turned off with the corner button, the box is empty, and unticking the box turns the title block off. Turning it on again, with the box or the corner button, brings it back where it was when the box turned it off; after the corner button turned it off, it goes on with bottom right, as the button's cycle does.
 
-<img src="docs/ui/layers.png" alt="Layers group: Hide lines behind filled shapes, Sort paths with the travel it saves, and the table with Plot and Pause before boxes for 1 Frame, !2 Detail red and Title block" width="479">
+<img src="docs/ui/layers.png" alt="Layers group: Hide lines behind filled shapes, Sort paths with the travel and Join paths with the pen lifts they save, and the table with Plot and Pause before boxes for 1 Frame, !2 Detail red and Title block" width="479">
 
 The dialog before a paused layer:
 
@@ -120,7 +120,11 @@ Hide lines behind filled shapes drops the parts of lines that lie behind a fille
 
 Sort paths shortens the way with the pen up: from the end of each path the pen goes on to the nearest free path end, and draws a path backwards if that is closer. Layers stay in their order, only the paths within a layer change places and numbers. It saves most on drawings whose paths lie scattered in the file. Beside the box stands what it can save, for example "can save 21.0 m", and once it is ticked what it saves, "−21.0 m"; "no gain" means the drawing is in a good order already. Point at the number, or tap it on a tablet, to see the travel in both orders and the plot time saved. It is off at first, because the order can be on purpose, for example in a test drawing; the choice is remembered. It cannot be changed while the plotter moves.
 
-<img src="docs/ui/sort-result.png" alt="Sort paths off, beside it can save 21.0 m; the popover below it: Travel with the pen up, as in the file 21.5 m, sorted 0.5 m, would save about 3 min" width="456">
+<img src="docs/ui/sort-result.png" alt="Sort paths off, beside it can save 21.0 m; the popover below it: Travel with the pen up, as in the file 21.5 m, sorted 0.5 m, would save about 3 min" width="224">
+
+Join paths saves pen lifts: a path that starts where the one before it in the same layer ends is drawn on without lifting the pen. The gap may be as wide as the pen width in step 3, measured on the paper, so the bridge is no wider than the line itself. The order and the direction of the paths stay; with Sort paths on, the sorted order counts. Beside the box stands how many lifts it can save, "can save 3 lifts", or saves, "−3 lifts"; point at it for the numbers and the time. It is off at first and the choice is remembered. A plot that was stopped keeps its paths and their numbers, also when you load another pen for the rest.
+
+<img src="docs/ui/join-result.png" alt="Join paths off, beside it can save 3 lifts; the popover below it: Pen lifts, gaps up to 0.3 mm joined, separate 218, joined 215, would save about 1 s" width="244">
 
 Start plot starts. If paths leave the sheet or the machine travel, they are amber on the board, the step says how many, and Start plot asks before plotting anyway. Stop (or Esc) stops after the current line and raises the pen. The house button moves the head to the origin. Trace drawing frame moves around the drawing with the pen up.
 
@@ -180,7 +184,7 @@ Six rows of zigzag with a circle next to each, meant to run at 1'000, 2'000, 3'0
 
 A 100 mm square with its diagonals and a circle, a star of eight lines and a millimetre ruler along each axis. Square and circle are drawn twice, once in each direction: if the two contours do not lie on top of each other, a belt has play. Star lines that miss the centre point to backlash when an axis changes direction. Measure the rulers with a steel rule: if 100 mm on the paper are not 100 mm, the scale of that axis is off.
 
-Leave Sort paths off for this one: sorting may turn paths around, and the test compares lines drawn in opposite directions.
+Leave Sort paths and Join paths off for this one: sorting may turn paths around, and the test compares lines drawn in opposite directions.
 
 <br clear="all">
 

@@ -684,7 +684,7 @@ def check_pause_button(page):
 def check_locked_while_plotting(page):
     """What changes the drawing is disabled while a plot runs or waits, in every step, and free afterwards."""
     tab(page, 3)
-    ids = {3: ["#hiding", "#sorting", "button[data-pl=fit]", "#panel input[data-k=enabled] >> nth=0"],
+    ids = {3: ["#hiding", "#sorting", "#joining", "button[data-pl=fit]", "#panel input[data-k=enabled] >> nth=0"],
            1: ["#fmt", "#orient", "#paperSame"], 0: ["#model"]}
     header = ["#openBtn", "#testFile", "#resetBtn", "#tbpos"]
     click_cmd(page, "button[data-cmd=plot]")
@@ -1224,6 +1224,44 @@ def check_hidden_lines(page):
 
 
 
+def check_join_paths(page):
+    """Plot step: Join paths tells the pen lifts it saves, joins gaps up to the pen width and follows it; typing in the
+    Pen step is not disturbed by the new drawing; unticking brings the separate paths back."""
+    svg = """<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><path d="M10 10H20"/><path d="M20.2 10H30"/><path d="M30.5 10H40"/><path d="M60 10H70"/></svg>"""
+    page.evaluate("() => cmd('set_profile', {line_width: 0.3})")
+    page.evaluate("s => cmd('open_svg', {name: 'gaps.svg', data: btoa(s)})", svg)
+    page.wait_for_function("() => S.svg_name === 'gaps.svg'")
+    mine = "() => S.strokes.filter(s => s.layer !== S.tb_index).length"
+    tab(page, 3)
+    gain, pop = page.locator("#joinGain"), page.locator("#joinPop")
+    expect(gain).to_have_text("can save 1 lift")
+    page.hover("#joinGain")
+    expect(pop).to_contain_text("gaps up to 0.3 mm joinedseparate4joined3would save")
+    page.mouse.move(5, 5)
+    expect(pop).to_be_hidden()
+    pen = page.evaluate("() => estimate().pen")
+    page.check("#joining")
+    page.wait_for_function("() => S.joining")
+    expect(gain).to_have_text("−1 lift")
+    assert page.evaluate(mine) == 3 and page.evaluate("() => estimate().pen") < pen
+    page.reload()
+    page.wait_for_function("() => S && S.joining")
+    tab(page, 2)
+    page.fill("#profName", "not saved yet")
+    page.fill("#line_width", "0.6")
+    page.press("#line_width", "Tab")
+    page.wait_for_function("() => S.strokes.filter(s => s.layer !== S.tb_index).length === 2")
+    assert page.input_value("#profName") == "not saved yet"     # the step was not drawn again
+    page.evaluate("() => cmd('set_profile', {line_width: 0.3})")
+    tab(page, 3)
+    page.wait_for_function("() => S.join_gain[1] === 3")
+    page.uncheck("#joining")
+    page.wait_for_function("() => !S.joining")
+    assert page.evaluate(mine) == 4
+    page.evaluate("s => cmd('open_svg', {name: 'idraw_demo.svg', data: btoa(unescape(encodeURIComponent(s)))})", open(os.path.join(HERE, "idraw_demo.svg"), encoding="utf-8").read())
+    page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
+
+
 def check_sort_paths(page):
     """Plot step: the checkbox orders the paths for less travel, the estimate drops, the setting
     survives a reload, unticking brings the document's order back; the number beside it tells the travel it
@@ -1337,7 +1375,7 @@ CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, ch
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
+          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing]
 
 
 def main():
