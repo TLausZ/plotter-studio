@@ -20,7 +20,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     layers, sort-result and join-result (Sort paths, Join paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     stop (the app bar while plotting), pause (the button while plotting), pause-dialog (before "!2 Detail red"), follow (on, at 3x), board-tools (corner button and
     zoom), title-block, sheet-machine, machine-unknown (after Release motors), status-busy, error, not-connected, splitter, command-reference,
-    reset-dialog. The MANUAL.md width of each is half its pixel width.
+    hiding-progress, reset-dialog. The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
     estimate-tooltip, path-number-tooltip, console-log (log and
     input line after a stopped plot). Take them again
@@ -171,6 +171,10 @@ def ui_crops(page):
     page.click("#refBtn")
     shot("command-reference", clip=dialog("#ref"))
     page.click("#refClose")
+    page.evaluate("() => { busyOn('Loading', true); $('busySec').textContent = 4; hidingProgress(.62); }")
+    page.wait_for_timeout(300)                                   # the bar slides
+    shot("hiding-progress", clip=dialog("#busyDlg"))
+    page.evaluate("() => busyOff()")
     page.click("#resetBtn")
     shot("reset-dialog", clip=dialog("#resetDlg"))
     page.click("#resetCancel")

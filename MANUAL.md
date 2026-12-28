@@ -116,7 +116,9 @@ The dialog before a paused layer:
 
 <img src="docs/ui/pause-dialog.png" alt="Dialog Pause before layer !2 Detail red with the buttons Stop and Continue" width="480">
 
-Hide lines behind filled shapes drops the parts of lines that lie behind a filled shape drawn later in the document, as if the shape covered them. The drawing is loaded again when the box is toggled.
+Hide lines behind filled shapes drops the parts of lines that lie behind a filled shape drawn later in the document, as if the shape covered them. The drawing is loaded again when the box is toggled. If that takes longer, as with thousands of large fills on top of each other, a bar shows how far it is.
+
+<img src="docs/ui/hiding-progress.png" alt="Busy dialog Removing hidden lines, 4 s, 62 %, with a bar" width="592">
 
 Sort paths shortens the way with the pen up: from the end of each path the pen goes on to the nearest free path end, and draws a path backwards if that is closer. Layers stay in their order, only the paths within a layer change places and numbers. It saves most on drawings whose paths lie scattered in the file. Beside the box stands what it can save, for example "can save 21.0 m", and once it is ticked what it saves, "−21.0 m"; "no gain" means the drawing is in a good order already. Point at the number, or tap it on a tablet, to see the travel in both orders and the plot time saved. It is off at first, because the order can be on purpose, for example in a test drawing; the choice is remembered. It cannot be changed while the plotter moves.
 

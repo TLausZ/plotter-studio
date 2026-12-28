@@ -208,7 +208,7 @@ dialog.dialog{border:0;border-top:4px solid var(--md-primary);max-height:80vh;ov
 .dialog h3{font:400 24px/32px var(--f);margin:0 0 16px}
 .dialog p{color:var(--md-on-surface-variant);margin:0 0 24px}
 .dialog .actions{display:flex;justify-content:flex-end;gap:8px}
-dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:center;gap:24px} dialog.busy[open]{display:flex} dialog.busy p{margin:0;font-family:var(--f-mono)} dialog.busy h3{margin-bottom:4px}
+dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:center;gap:24px} dialog.busy[open]{display:flex} dialog.busy p{margin:0;font-family:var(--f-mono)} dialog.busy h3{margin-bottom:4px} dialog.busy>div{flex:1} #busyBar{margin:12px 0 0} #busyBar[hidden]{display:none}
 .spinner{width:64px;height:64px;flex:0 0 64px;color:var(--md-primary)}
 
 @media (max-width: 900px){
@@ -257,7 +257,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
 <dialog id="busyDlg" class="dialog busy" aria-live="polite">
   <!-- spinner "spinner-multiple-2" from magecdn.com/tools/svg-loaders, MIT -->
   <svg class="spinner" viewBox="-500 -500 1000 1000" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="5.3"><circle r="160"/><circle r="240"/><circle r="320"/><circle r="400"/><circle r="480"/></g><g fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="square"><circle r="160" stroke-dasharray="500 2013"><animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="5s" repeatCount="indefinite"/></circle><circle r="240" stroke-dasharray="1000 1513"><animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="4s" repeatCount="indefinite"/></circle><circle r="320" stroke-dasharray="320 320"><animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="2s" repeatCount="indefinite"/></circle><circle r="400" stroke-dasharray="1500 1013"><animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="5s" repeatCount="indefinite"/></circle><circle r="480" stroke-dasharray="2000 513"><animateTransform attributeName="transform" type="rotate" from="0" to="-360" dur="5s" repeatCount="indefinite"/></circle></g></svg>
-  <div><h3 id="busyTitle">Working</h3><p><span id="busySec">0</span> s</p></div>
+  <div><h3 id="busyTitle">Working</h3><p><span id="busySec">0</span> s<span id="busyPct"></span></p><div class="progress" id="busyBar" role="progressbar" aria-label="Hidden lines" aria-valuemin="0" aria-valuemax="100" hidden><i></i></div></div>
 </dialog>
 <dialog id="resetDlg" class="dialog">
   <h3>Reset everything?</h3>
@@ -340,13 +340,20 @@ function busyShow() {
   const t0 = Date.now(); $('busySec').textContent = 0; $('busyDlg').showModal();
   busyTick = setInterval(() => { $('busySec').textContent = Math.round((Date.now() - t0) / 1000); }, 1000);
 }
+function hidingProgress(part) {   // the one long step whose length is known; 1 = done, reading and drawing follow
+  const on = part < 1, pct = Math.floor(part * 100), bar = $('busyBar');
+  hidingProgress.title ??= $('busyTitle').textContent;
+  $('busyTitle').textContent = on ? 'Removing hidden lines' : hidingProgress.title; if (!on) hidingProgress.title = null;
+  bar.hidden = !on; bar.firstElementChild.style.width = pct + '%'; bar.setAttribute('aria-valuenow', pct);
+  $('busyPct').textContent = on ? ` · ${pct} %` : '';
+}
 function busyOn(title, now) {   // now: show at once, also when a command already waits for its 300 ms
   if (!busyN++) { $('busyTitle').textContent = title; if (!now) busyTimer = setTimeout(busyShow, 300); }
   if (now) busyShow();
 }
 function busyOff() {
   if (--busyN) return;
-  clearTimeout(busyTimer); clearInterval(busyTick);
+  clearTimeout(busyTimer); clearInterval(busyTick); if (hidingProgress.title != null) hidingProgress(1);
   if ($('busyDlg').open) $('busyDlg').close();
 }
 $('busyDlg').addEventListener('cancel', e => e.preventDefault());   // Esc does not hide work in progress
@@ -418,6 +425,7 @@ function connectEvents() {
   es.addEventListener('state', e => { if (!S) return; const prev = S.state; S.state = JSON.parse(e.data); addTrace(prev, S.state); renderPause(); renderReadout(); renderPen(); if (step === 2) syncPenFields();
     if (step !== 3 && step !== 2 && running(prev) !== running(S.state)) renderPanel();   // lock and unlock; step 3 Pen has nothing locked
     if (step === 3 && ((prev.status === 'plotting') !== (S.state.status === 'plotting') || prev.pausing !== S.state.pausing)) renderPanel(); });   // the Run group differs while plotting (Pause or the path picker)
+  es.addEventListener('hiding', e => { if (busyN) hidingProgress(JSON.parse(e.data)); });
   es.addEventListener('log', e => logLine(JSON.parse(e.data)));
   es.addEventListener('progress', e => { const p = JSON.parse(e.data); done = p.i; S.progress = p; renderProgress(); markDone(); });
   es.addEventListener('pause', e => { if (S) S.pause_layer = JSON.parse(e.data); });   // the state event that follows shows the dialog

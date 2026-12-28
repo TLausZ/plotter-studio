@@ -17,6 +17,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | errors_stay_in_a_window | an error opens a window over the board that stays until closed; a connection lost during a plot shows the reason and a link to step 1; Stop, steps and board tools stay free |
 | busy_lights_up_the_status | a command refused while the carriage moves lights up the status chip; a held key adds one line to the log |
 | title_block_follows_the_pen_fields | a new pen width or feed shows in the title block at once, the fields in use stay as typed |
+| hidden_lines_progress | long hidden-line removal shows a bar and a percentage that only grow, a quick one none |
 | join_paths | the pen lifts saved beside the box, gaps up to the pen width joined, following a new pen width without disturbing the Pen step, separate again when off |
 | nothing_is_silent_without_connection | without a connection every key, the console and every button that moves the machine show "Not connected"; the buttons are collected from the page, new ones are covered |
 | connect_and_home | disconnect, status chip, the "Not connected" window leaves step 1 free to click and closes on connecting, a held key logs once, connect to Simulation, home, position 0/0, pen unknown |

@@ -1248,6 +1248,40 @@ def check_title_block_follows_the_pen_fields(page):
     wait_idle(page)
 
 
+def check_hidden_lines_progress(page):
+    """While hidden lines take long the busy dialog shows a bar and the percentage, which only grow; a quick drawing shows none."""
+    core, real = idraw_server.core, idraw_server.core.hide_lines
+    def slow(items, progress=None):
+        for i in range(10):
+            progress(i / 10)
+            time.sleep(0.25)
+        progress(1)
+        return real(items)
+    tab(page, 3)
+    page.evaluate("""() => { window.seen = []; const bar = $('busyBar');
+        new MutationObserver(() => { if (!bar.hidden) seen.push([+bar.getAttribute('aria-valuenow'), $('busyTitle').textContent, $('busyPct').textContent]); })
+            .observe(bar, {attributes: true}); }""")
+    core.hide_lines = slow
+    try:
+        page.check("#hiding")
+        page.wait_for_function("() => S.hiding && !$('busyDlg').open", timeout=15000)
+    finally:
+        core.hide_lines = real
+    seen = page.evaluate("() => seen")
+    pct = [s[0] for s in seen]
+    assert len(set(pct)) >= 5 and pct == sorted(pct) and pct[-1] <= 90, pct
+    assert seen[-1][1] == "Removing hidden lines" and seen[-1][2] == " · %d %%" % pct[-1], seen[-1]
+    expect(page.locator("#busyBar")).to_be_hidden()
+    page.evaluate("() => { seen.length = 0; }")
+    page.uncheck("#hiding")
+    page.wait_for_function("() => !S.hiding")
+    page.check("#hiding")
+    page.wait_for_function("() => S.hiding")
+    assert page.evaluate("() => seen") == []
+    page.uncheck("#hiding")
+    page.wait_for_function("() => !S.hiding")
+
+
 def check_join_paths(page):
     """Plot step: Join paths tells the pen lifts it saves, joins gaps up to the pen width and follows it; typing in the
     Pen step is not disturbed by the new drawing; unticking brings the separate paths back."""
@@ -1399,7 +1433,7 @@ CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, ch
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing]
+          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing]
 
 
 def main():

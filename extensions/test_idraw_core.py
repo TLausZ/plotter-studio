@@ -153,6 +153,12 @@ def test_hide_lines():
     # evenodd ring: the hole is see-through
     r = core.hide_lines([([[(-5, 15), (35, 15)]], False, None, True), (ring, True, "evenodd", False)])
     assert r[0] == [[(-5, 15), (0, 15)], [(10, 15), (20, 15)], [(30, 15), (35, 15)]], r
+    # only fills that can meet the line are looked at: same result as with all others far away, and quick
+    far = [([[(x, 100), (x + 1, 100), (x + 1, 101)]], True, None, True) for x in range(3000)]
+    t, parts = time.time(), []
+    r = core.hide_lines([(line, False, None, True)] + far + [(square, True, "nonzero", True)] + far, parts.append)
+    assert r[0] == [[(0, 5), (5, 5)], [(15, 5), (20, 5)]] and time.time() - t < 5, time.time() - t      # 0.1 s here
+    assert parts[0] == 0 and parts[-1] == 1 and parts == sorted(parts)
     # through the loader: the test drawing has two lines, a filled square, an open square and a ring
     import os
     _w, _h, layers = core.load_svg(os.path.join(core.HERE, "tests", "A4-landscape-hidden-lines.svg"), hiding=True)

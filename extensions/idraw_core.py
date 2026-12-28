@@ -296,10 +296,14 @@ def _inside(pt, polys, rule):
     return (cr % 2 == 1) if rule == "evenodd" else (wn != 0)
 
 
-def _clip_polyline(pts, polys, rule):
-    """Parts of the open polyline pts that lie outside the filled shape polys."""
+def _clip_polyline(pts, polys, rule, box):
+    """Parts of the open polyline pts that lie outside the filled shape polys, whose bounding box is box."""
     out, cur = [], []
     for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+        if _apart((min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)), box):
+            cur = cur or [(ax, ay)]
+            cur.append((bx, by))
+            continue
         ts = [0.0, 1.0]
         for poly in polys:
             n = len(poly)
@@ -332,27 +336,61 @@ def _clip_polyline(pts, polys, rule):
     return out
 
 
-def hide_lines(items):
+def _box(polys):
+    xs, ys = [x for p in polys for x, _ in p], [y for p in polys for _, y in p]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
+def _apart(a, b):
+    return a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1]
+
+
+def hide_lines(items, progress=None):
     """items: [(subpaths, filled, fill_rule, stroked)] in z-order, bottom first; every subpath
     is a point list. Returns [[polyline, ...]] per item: the stroked parts not covered by a
-    filled item above. A filled item hides everything below it, its own outline included."""
-    # ponytail: every segment against every edge of every fill above; fine for hundreds of
-    # shapes, add bounding-box checks if a drawing with thousands of fills feels slow
+    filled item above. A filled item hides everything below it, its own outline included.
+    progress: called with the part done, 0 to 1."""
+    # Only fills whose box meets the line's box are looked at; they are found through a grid of
+    # about one fill per cell, so thousands of fills far from each other cost little.
+    fills = {}
+    for i, (subs, filled, rule, _s) in enumerate(items):
+        polys = [sp for sp in subs if len(sp) > 2] if filled else []
+        if polys:
+            fills[i] = polys, rule or "nonzero", _box(polys)
+    grid, cells = {}, None
+    if fills:
+        x0, y0, x1, y1 = _box([[b[:2], b[2:]] for _p, _r, b in fills.values()])
+        size = max(x1 - x0, y1 - y0) / math.sqrt(len(fills)) or 1.0
+
+        def cells(b):
+            for cx in range(int((max(b[0], x0) - x0) // size), int((min(b[2], x1) - x0) // size) + 1):
+                for cy in range(int((max(b[1], y0) - y0) // size), int((min(b[3], y1) - y0) // size) + 1):
+                    yield cx, cy
+        for i, fill in fills.items():
+            for c in cells(fill[2]):
+                grid.setdefault(c, []).append(i)
     result = []
     for i, (subs, _f, _r, stroked) in enumerate(items):
+        if progress and i % 50 == 0:
+            progress(i / len(items))
         lines = [list(sp) for sp in subs if len(sp) > 1] if stroked else []
-        for subs2, filled, rule, _s in items[i + 1:]:
-            if not filled or not lines:
-                continue
-            polys = [sp for sp in subs2 if len(sp) > 2]
-            lines = [piece for ln in lines for piece in _clip_polyline(ln, polys, rule or "nonzero")]
+        if lines and fills:
+            box = _box(lines)
+            for k in sorted({k for c in cells(box) for k in grid.get(c, ()) if k > i}):
+                polys, rule, b = fills[k]
+                if not _apart(box, b):
+                    lines = [piece for ln in lines for piece in _clip_polyline(ln, polys, rule, b)]
+                    if not lines:
+                        break
         result.append(lines)
+    if progress:
+        progress(1)
     return result
 
 
-def load_svg(path, hiding=False):
+def load_svg(path, hiding=False, progress=None):
     """SVG -> (page_w_mm, page_h_mm, [Layer]). hiding: drop the parts of lines that lie
-    behind filled shapes drawn later in the document (hidden-line removal).
+    behind filled shapes drawn later in the document (hidden-line removal); progress: see hide_lines.
 
     Uses the digest from idraw_deps/idraw2_0internal (resolve transforms, flatten
     curves, parse layer names). The digest needs lxml; lxml must be imported before
@@ -395,7 +433,7 @@ def load_svg(path, hiding=False):
     if hiding:
         items = [(p.subpaths, str(p.fill).lower() != "none", p.fill_rule, p.has_stroke())
                  for lyr in digest.layers for p in lyr.paths]
-        kept = iter(hide_lines(items))
+        kept = iter(hide_lines(items, progress))
         for lyr in digest.layers:
             for p in lyr.paths:
                 p.subpaths = next(kept)     # empty for hidden or unstroked paths; flatten drops them

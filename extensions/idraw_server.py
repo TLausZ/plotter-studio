@@ -48,6 +48,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 import unicodedata
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -148,7 +149,7 @@ class Session:
     # --- state
     def load_svg(self, path):
         try:
-            w, h, layers = core.load_svg(path, hiding=self.hiding)
+            w, h, layers = core.load_svg(path, hiding=self.hiding, progress=self.hiding_progress())
             core.sort_layers(layers, self.sorting)
             self.page, self.layers = (w, h), layers
             self.svg_name = os.path.basename(path)
@@ -157,6 +158,19 @@ class Session:
             self.layers = []
             self.svg_name = os.path.basename(path)
             self.svg_error = str(err)
+
+    def hiding_progress(self):
+        """Tells the pages how far the hidden lines are, five times a second at most; a short run says nothing."""
+        last = time.monotonic()
+
+        def tell(part):
+            nonlocal last, told
+            now = time.monotonic()
+            if now - last > 0.2 or part == 1 and told:
+                last, told = now, True
+                self.broadcast("hiding", round(part, 3))
+        told = False
+        return tell
 
     def reload(self):
         """Load the current drawing again: the test drawing, the document, or nothing."""
