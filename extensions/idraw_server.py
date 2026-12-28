@@ -108,6 +108,8 @@ class Session:
                 data = self.state_dict()
             elif kind == "log":
                 self.log.append(data)
+            elif kind == "error":
+                self.log.append("! " + data)      # the page writes its own line; this one is for the next snapshot
             elif kind == "progress":
                 self.progress = data
             elif kind == "pause":
@@ -649,6 +651,9 @@ class Handler(BaseHTTPRequestHandler):
                                "set_title_block", "save_profile", "delete_profile", "reset", "load_test", "open_svg", "set_hiding", "set_sorting",
                                "set_transform", "move_by", "rotate", "align"):
             self.session.broadcast("snapshot", self.session.snapshot())
+        err = result.get("error", "")   # after the snapshot: the page adds the line itself
+        if err and not err.startswith(("Not connected", "Busy")):
+            self.session.log.append("! " + err)
         self._json(result)
 
 

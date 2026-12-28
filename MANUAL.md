@@ -278,6 +278,12 @@ The line under the log sends a G-code or `$` command as typed, for example `G1 X
 
 The software follows the typed commands (G0/G1, G90/G91, G92, `$H`, `$1`, `$SLP`, `$RST`), so position and pen stay right. Typed coordinates are machine coordinates. On the iDraw, G-code X is minus document Y and G-code Y is minus document X: `G1 X-20 Y-10` moves to document X 10, Y 20.
 
+## Errors
+
+An error opens a small window over the board, for example when a file cannot be read or the connection breaks. It stays until you close it, so you also see it when you come back later. If the connection failed, step 1 in it is a link. The errors are in the log too.
+
+<img src="docs/ui/error.png" alt="Window Error: Connection failed: No reply to G1 X-15.000 Y-282.000 F2000 within 10 s. Connect again in step 1." width="436">
+
 ## Reset
 
 A reload of the page, also in the middle of a plot, comes back to the same view: the step, zoom and pan of the board, Sheet or Machine, and whether Position, scale, rotation is open. The browser keeps this, so another browser or the iPad starts with its own view.

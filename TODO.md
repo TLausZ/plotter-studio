@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: errors open a window that stays until it is closed, and stay in the log after a reload.
 - 28 Dec 2026: "step 2" in a message is a link to the step.
 - 28 Dec 2026: Stop is red only while the machine moves, plots or waits.
 - 28 Dec 2026: the zoom number is a button that shows everything again.

@@ -19,7 +19,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     connected and homed: app-bar (status to Stop), profile, open-svg, paper-same, placement (Position, scale, rotation unfolded),
     layers, sort-result (Sort paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     stop (the app bar while plotting), pause (the button while plotting), pause-dialog (before "!2 Detail red"), follow (on, at 3x), board-tools (corner button and
-    zoom), title-block, sheet-machine, machine-unknown (after Release motors), status-busy, not-connected, splitter, command-reference,
+    zoom), title-block, sheet-machine, machine-unknown (after Release motors), status-busy, error, not-connected, splitter, command-reference,
     reset-dialog. The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
     estimate-tooltip, path-number-tooltip, console-log (log and
@@ -241,6 +241,9 @@ def ui_crops(page):
     shot("status-busy", clip=around([page.locator("#status").bounding_box()]))
     page.evaluate("() => { $('status').getAnimations().forEach(a => a.cancel()); renderReadout(); cmd('disconnect'); }")
     page.wait_for_function("() => !S.state.connected")
+    page.evaluate("() => showError('No reply to G1 X-15.000 Y-282.000 F2000 within 10 s.', true)")
+    shot("error", clip=around([page.locator("#errPop").bounding_box()]))
+    page.click("#errClose")
     page.evaluate("() => cmd('jog', {dx: 1, dy: 0})")
     shot("not-connected", clip=around([page.locator(s).bounding_box() for s in ("#steps", "#connPop")]))
 
