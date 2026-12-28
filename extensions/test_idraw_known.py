@@ -277,46 +277,6 @@ def test_what_is_left_out():
         assert seen(extra) != seen(""), "nothing is said about " + extra.split()[0] + ">"
 
 
-def test_pen_up_when_the_server_ends():
-    """Ctrl+C, the window of the terminal closed, the Mac shut down, each in the middle of a line: the pen must not
-    stay on the paper."""
-    code = """if 1:
-        import signal, sys, idraw_core as core, idraw_server
-        signal.signal(signal.SIGINT, signal.default_int_handler)    # a shell that runs the tests in the background ignores it
-        signal.signal(signal.SIGHUP, signal.SIG_DFL)
-        core.SETTINGS_FILE, core.SimTransport.__init__.__defaults__ = sys.argv[2], (10.0,)
-        send = core.SimTransport.send
-        def spy(self, line, *args, **kw):
-            print(line)
-            return send(self, line, *args, **kw)
-        core.SimTransport.send = spy
-        idraw_server.main(["", sys.argv[1], "--sim", "--no-browser", "--port", "0"])"""
-
-    def last(sig):
-        """The last pen move after this signal."""
-        proc = subprocess.Popen([sys.executable, "-u", "-c", code, DEMO, core.SETTINGS_FILE], cwd=HERE, text=True,
-                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        limit = threading.Timer(20, proc.kill)
-        limit.start()
-        try:
-            base = next(l for l in proc.stdout if "http://" in l).split()[-1].rstrip("/")
-            for cmd in ({"cmd": "connect", "port": "Simulation"}, {"cmd": "home"}, {"cmd": "plot"}):
-                test_idraw_server.wait_idle(base)
-                given(test_idraw_server.call(base + "/api/cmd", cmd) == {"ok": True}, cmd)
-            down = next(l for l in proc.stdout if " Z" in l and not l.startswith("G1 Z0.50"))
-            next(proc.stdout)                       # the first line is on its way
-            proc.send_signal(sig)
-            return ([down] + [l for l in proc.stdout if " Z" in l])[-1].strip()
-        finally:
-            limit.cancel()
-            proc.kill()
-            proc.wait()
-    signals = signal.SIGINT, signal.SIGHUP, signal.SIGTERM
-    with ThreadPoolExecutor() as pool:
-        on_paper = [s.name for s, z in zip(signals, pool.map(last, signals)) if not z.startswith("G1 Z0.50")]
-    assert not on_paper, "the pen stays down after " + ", ".join(on_paper)
-
-
 # ---------------------------------------------------------------- to test_idraw_e2e
 
 def check_steps_by_keyboard(page):

@@ -2,11 +2,15 @@
 import base64
 import json
 import os
+import signal
+import subprocess
+import sys
 import tempfile
 import threading
 import time
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import idraw_server
 
@@ -239,6 +243,69 @@ def damaged_settings():
     core.SETTINGS_FILE = keep
 
 
+def pen_up_when_the_server_ends():
+    """Ctrl+C, the window of the terminal closed, the computer shut down, each in the middle of a line that takes more
+    than 5 s: the plot stops and the pen goes up before the server ends. Only a second Ctrl+C does not wait."""
+    code = """if 1:
+        import signal, sys, idraw_core as core, idraw_server
+        signal.signal(signal.SIGINT, signal.default_int_handler)    # a shell that runs the tests in the background ignores it
+        signal.signal(signal.SIGHUP, signal.SIG_IGN if sys.argv[3] == "nohup" else signal.SIG_DFL)
+        core.SETTINGS_FILE, core.SimTransport.__init__.__defaults__ = sys.argv[2], (1.5,)
+        send, close = core.SimTransport.send, core.SimTransport.close
+        def spy(self, line, *args, **kw):
+            print(line, file=sys.stderr)
+            return send(self, line, *args, **kw)
+        def closed(self):
+            print("closed", file=sys.stderr)
+        core.SimTransport.send, core.SimTransport.close = spy, closed
+        idraw_server.main(["", sys.argv[1], "--sim", "--no-browser", "--port", "0"])"""
+
+    def last(case):
+        """What the plotter gets after these signals, and the seconds until the server has ended (None: it goes on)."""
+        name, start, signals = case
+        proc = subprocess.Popen([sys.executable, "-u", "-c", code, os.path.join(HERE, "idraw_demo.svg"),
+                                 os.path.join(tmp, name + ".json"), name], cwd=HERE, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        limit = threading.Timer(30, proc.kill)
+        limit.start()
+        try:
+            base = next(l for l in proc.stdout if "http://" in l).split()[-1].rstrip("/")
+            for cmd in [{"cmd": "connect", "port": "Simulation"}] + [{"cmd": c} for c in start]:
+                assert call(base + "/api/cmd", cmd) == {"ok": True}, cmd
+            down = next(l for l in proc.stderr if l.startswith("G1 Z5.00"))
+            if "plot" in start:
+                assert next(proc.stderr).startswith("G1 X"), "the first line of the drawing"
+            if name == "window":
+                proc.stdout.close()                 # nobody reads any more what is printed
+            t0 = time.time()
+            for sig in signals:
+                proc.send_signal(sig)
+                time.sleep(0.2)
+            if name == "nohup":                     # goes on with the second line of the drawing
+                assert next(proc.stderr).startswith("G1 X") and proc.poll() is None
+                return [down], None
+            rest = [l.strip() for l in proc.stderr if l.startswith(("G1 Z", "closed", "Traceback"))]
+            proc.wait()
+            return rest, time.time() - t0
+        finally:
+            limit.cancel()
+            proc.kill()
+            proc.wait()
+            proc.stdout.close()
+            proc.stderr.close()
+
+    INT, HUP, TERM = signal.SIGINT, signal.SIGHUP, signal.SIGTERM
+    cases = [("ctrl_c", ["plot"], [INT]), ("window", ["plot"], [HUP, HUP, HUP]), ("shut_down", ["plot"], [TERM, TERM]),
+             ("ctrl_c_then_window", ["plot"], [INT, HUP]), ("lowered_by_hand", ["pen_down"], [INT]),
+             ("ctrl_c_twice", ["plot"], [INT, INT]), ("nohup", ["plot"], [HUP])]
+    with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(len(cases)) as pool:
+        for (name, _, _), (rest, seconds) in zip(cases, pool.map(last, cases)):
+            if name == "ctrl_c_twice":
+                assert rest == [] and seconds < 3, (name, rest, seconds)
+            elif name != "nohup":
+                assert rest == ["G1 Z0.50 F5000", "closed"], (name, rest)
+                assert seconds < 3 if name == "lowered_by_hand" else seconds > 5, (name, seconds)
+
+
 def events(base):
     """The events of a new connection to the server, as (kind, data)."""
     with urllib.request.urlopen(base + "/api/events", timeout=5) as r:
@@ -407,6 +474,7 @@ def main():
     other_websites()
     bad_numbers()
     damaged_settings()
+    pen_up_when_the_server_ends()
     drawing_sent_when_changed()
     drawing_reused()
     print("ok")

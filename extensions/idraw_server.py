@@ -49,6 +49,7 @@ import math
 import os
 import queue
 import re
+import signal
 import sys
 import tempfile
 import threading
@@ -841,10 +842,29 @@ def main(argv):
                 raise
     else:
         sys.exit("Port %s is in use. Choose another one with --port N." % ", ".join(map(str, ports)))
-    try:
-        httpd.serve_forever()
-    except KeyboardInterrupt:
+    ended = threading.Event()
+
+    def end(sig, _frame):
+        if sig == signal.SIGINT and ended.is_set():
+            sys.exit("Ended at once, the pen may still be down.")
+        ended.set()
+    for name in ("SIGINT", "SIGHUP", "SIGTERM"):    # Ctrl+C, the terminal window closed (comes more than once), the computer shuts down
+        sig = getattr(signal, name, None)           # Windows has no SIGHUP
+        if sig and signal.getsignal(sig) != signal.SIG_IGN:     # ignored: started with nohup, or in the background
+            signal.signal(sig, end)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    while not ended.wait(1):                        # Windows sees Ctrl+C only between two waits
         pass
+    p = Handler.session.plotter                     # the pen must not stay on the paper
+    if p.busy:
+        p.stop()
+        try:
+            print("Stopping after the current line, then the pen goes up. Ctrl+C again ends at once.")
+        except OSError:
+            pass                                    # the window is closed
+    elif p.connected and p.z_up is False:
+        p.start(p.pen_up)                           # lowered by hand
+    p.disconnect()
 
 
 if __name__ == "__main__":

@@ -990,7 +990,7 @@ class Plotter:
         w = self._worker
         if w and w.is_alive() and w is not threading.current_thread():
             self.stop()         # a running plot ends as with Stop, pen up
-            w.join(5)           # longer than that: the port closes under it, see start()
+            w.join()            # as long as the current line takes; send() gives up on a board that is silent
         transport, self.transport = self.transport, None
         if transport:
             transport.close()
