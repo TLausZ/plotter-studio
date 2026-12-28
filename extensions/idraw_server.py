@@ -15,6 +15,7 @@ HTTP interface (all JSON, used by idraw_web.html; usable by other clients too):
                          A snapshot here leaves out strokes this connection has already got: keep
                          is how many of the first strokes stay as they are, strokes are those after them
     POST /api/cmd        {"cmd": name, ...args}; reply {"ok": true} or {"error": text}
+    Requests from other websites are refused (403), see Handler._refused.
 
 Commands: connect(port), disconnect, home, jog(dx,dy in mm), goto(x,y), raw(line), pen_up,
 pen_down, pen_toggle, nudge_z(delta), set_origin, release_motors, lock_motors,
@@ -681,7 +682,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _refused(self):
+        """Any website that is open in the same browser can send requests to 127.0.0.1, too: it shows in Origin, or in
+        Host if it lets a name of its own point here. Taken are requests of the own page only, opened as localhost,
+        by address (the iPad) or by a name in the local network. True: refused, the answer is on its way."""
+        host, origin = self.headers.get("Host", ""), self.headers.get("Origin")
+        if re.fullmatch(r"(\[[\da-f:]+\]|[\d.]+|[\w-]+(\.local)?)(:\d+)?", host, re.I) and origin in (None, "http://" + host):
+            return False
+        self._json({"error": "Refused: open Plotter Studio as localhost or by the address of the computer."}, 403)
+        return True
+
     def do_GET(self):
+        if self._refused():
+            return
         s = self.session
         if self.path in ("/", "/index.html"):
             with open(HTML_FILE, "rb") as f:
@@ -736,6 +749,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.flush()
 
     def do_POST(self):
+        if self._refused():
+            return
         if self.path != "/api/cmd":
             return self._json({"error": "not found"}, 404)
         n = int(self.headers.get("Content-Length", 0))

@@ -5,6 +5,7 @@ import os
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 
 import idraw_server
@@ -127,6 +128,35 @@ def open_svg():
     cmd("stop")
     wait_idle(base)
     assert snap()["strokes"] != before
+    httpd.shutdown()
+
+
+def other_websites():
+    """A page from elsewhere in the same browser can send requests to 127.0.0.1, too. Only the own page is answered,
+    as localhost, by address or by a name in the local network, as from the iPad."""
+    httpd = idraw_server.serve(None, sim=True, port=0, open_browser=False)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % httpd.server_address[1]
+
+    def answer(path, data=None, **headers):
+        try:
+            with urllib.request.urlopen(urllib.request.Request(base + path, data, headers), timeout=5) as r:
+                return r.read()
+        except urllib.error.HTTPError as err:
+            assert err.code == 403, err.code
+            return None
+    session, cm, mm = idraw_server.Handler.session, b'{"cmd": "set_unit", "unit": "cm"}', b'{"cmd": "set_unit", "unit": "mm"}'
+    own = [{}, {"Origin": base}] + [{"Host": h, "Origin": "http://" + h} for h in
+                                    ("192.168.1.20:8765", "localhost:8765", "Toms-Mac.local:8765", "studio:8765", "[fe80::1]:8765")]
+    for h in own:
+        assert answer("/api/cmd", cm, **h) == b'{"ok": true}' and session.unit == "cm", h
+        assert answer("/api/cmd", mm, **h) == b'{"ok": true}' and session.unit == "mm", h
+        assert answer("/", **h) and answer("/api/snapshot", **h), h
+    rebound = {"Host": "example.com:8765", "Origin": "http://example.com:8765"}         # its own name points to 127.0.0.1
+    for h in ({"Origin": "http://example.com"}, {"Origin": "null"}, {"Origin": "http://localhost:1"}, rebound,
+              {"Host": "example.com"}, {"Host": "127.0.0.1.example.com"}, {"Host": "x.local.example.com"}, {"Host": ""}):
+        assert answer("/api/cmd", cm, **h) is None and session.unit == "mm", h
+        assert answer("/api/snapshot", **h) is None and answer("/", **h) is None, h      # the drawing stays here, too
     httpd.shutdown()
 
 
@@ -295,6 +325,7 @@ def main():
     assert "error" in call(base + "/api/cmd", {"cmd": "nonsense"})
     httpd.shutdown()
     open_svg()
+    other_websites()
     drawing_sent_when_changed()
     drawing_reused()
     print("ok")

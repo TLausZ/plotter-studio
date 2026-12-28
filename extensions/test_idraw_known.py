@@ -212,24 +212,6 @@ def test_time_left():
 
 # ---------------------------------------------------------------- to test_idraw_server
 
-def test_other_websites():
-    """A page from elsewhere in the same browser can send requests to 127.0.0.1, too. Commands are taken from the
-    own page only, by name localhost or by address, as from the iPad."""
-    with server() as base:
-        def taken(**headers):
-            req = urllib.request.Request(base + "/api/cmd", b'{"cmd": "set_unit", "unit": "cm"}', headers)
-            try:
-                with urllib.request.urlopen(req, timeout=5) as r:
-                    return "error" not in json.loads(r.read())
-            except urllib.error.HTTPError:
-                return False
-        given(taken() and taken(Origin=base), "a command of the own page is refused")
-        for host in ("192.168.1.20:8765", "localhost:8765"):
-            given(taken(Host=host, Origin="http://" + host), "a command of the own page at %s is refused" % host)
-        wrong = [h for h in ({"Origin": "http://example.com"}, {"Origin": "null"}, {"Host": "example.com"}) if taken(**h)]
-        assert not wrong, "taken with %s" % wrong
-
-
 def test_bad_numbers():
     """A value that makes no sense is refused with a message, and the old one stays."""
     s, wrong = idraw_server.Session(sim=True), []
