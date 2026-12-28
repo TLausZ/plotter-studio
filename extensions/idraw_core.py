@@ -591,7 +591,7 @@ def preset(mode, page, paper, rot=0, margin=10.0):
     if mode == "center":
         dx, dy = (tw - pw) / 2, (th - ph) / 2
     elif mode == "fit":
-        scale = min((tw - 2 * margin) / pw, (th - 2 * margin) / ph)
+        scale = max(min((tw - 2 * margin) / pw, (th - 2 * margin) / ph), 0.01)    # a sheet of margins only: 1 %, not 0
         dx, dy = (tw - pw * scale) / 2, (th - ph * scale) / 2
     return {"x": dx, "y": dy, "scale": scale, "rot": rot % 360}
 

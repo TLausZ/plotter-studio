@@ -259,6 +259,7 @@ def test_place_and_tests():
     assert abs(fit[0][1] - 10) < 1e-6 and abs(fit[1][1] - 287) < 1e-6  # height fills, 10 mm margin
     cen = core.place([lyr], (297, 210), core.preset("center", (297, 210), (420, 297)))[0].paths[0]
     assert abs(cen[0][0] - 61.5) < 1e-6
+    assert core.preset("fit", (297, 210), (15, 100))["scale"] == core.preset("fit", (297, 210), (20, 100))["scale"] == 0.01
     for name, fn in core.TESTS.items():
         strokes = fn(0, 0)
         assert strokes and all(len(s[0]) >= 2 for s in strokes), name
