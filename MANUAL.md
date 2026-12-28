@@ -184,6 +184,8 @@ Six rows of zigzag with a circle next to each, meant to run at 1'000, 2'000, 3'0
 
 A 100 mm square with its diagonals and a circle, a star of eight lines and a millimetre ruler along each axis. Square and circle are drawn twice, once in each direction: if the two contours do not lie on top of each other, a belt has play. Star lines that miss the centre point to backlash when an axis changes direction. Measure the rulers with a steel rule: if 100 mm on the paper are not 100 mm, the scale of that axis is off.
 
+Leave Sort paths off for this one: sorting may turn paths around, and the test compares lines drawn in opposite directions.
+
 <br clear="all">
 
 ### A4-landscape-pen-height.svg

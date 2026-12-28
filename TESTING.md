@@ -67,7 +67,7 @@ For the first runs on an iDraw H A1, from harmless to serious. Go on only when a
 ### With a pen, on scrap paper
 
 - [ ] Set the heights in step 3, then Cycle and Test stroke.
-- [ ] A4-landscape-accuracy: measure the lengths, look at whether lines meet at the corners.
+- [ ] A4-landscape-accuracy, with Sort paths off (sorting may turn paths around and hide belt play): measure the lengths, look at whether lines meet at the corners.
 - [ ] A4-landscape-pen-height and A4-landscape-speed-rows: choose height and feed rates, save the profile.
 - [ ] The demo drawing with the pause before layer 2: change the pen, Continue.
 - [ ] Is the pen up and at rest when the pause dialog appears? If it still moves, the board works through its buffer. Write down for how long.
