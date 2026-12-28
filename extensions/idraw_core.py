@@ -601,7 +601,7 @@ THIN, THIN_LINE = 0.01, 5.0     # mm on the paper, see thin(); THIN = 0 keeps ev
 
 def thin(p, tol, longest):
     """The path p without the points it can do without: each one left out lies at most tol from the straight
-    line drawn instead, and no such line is longer than longest, so that Stop does not take longer.
+    line drawn instead, and no such line is longer than longest: Stop waits for the lines already sent.
     One pass: seen from the last point kept, lo and hi are the directions between which a line passes all
     points since then within tol. A point beyond them, or nearer than one before it, starts the next line."""
     if len(p) < 3:
