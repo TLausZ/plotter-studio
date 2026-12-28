@@ -422,10 +422,8 @@ def load_svg(path, hiding=False, progress=None):
     behind filled shapes drawn later in the document (hidden-line removal); progress: see hide_lines.
 
     Uses the digest from idraw_deps/idraw2_0internal (resolve transforms, flatten
-    curves, parse layer names). The digest needs lxml; lxml must be imported before
-    idraw_deps enters sys.path, because idraw_deps ships an lxml built for a different
-    Python version. For a platform without idraw_deps: replace this function with your
-    own SVG-to-polyline parser returning the same tuple.
+    curves, parse layer names), which needs lxml. For a platform without idraw_deps:
+    replace this function with your own SVG-to-polyline parser returning the same tuple.
     """
     import sys
     from lxml import etree

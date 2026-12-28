@@ -56,7 +56,7 @@ extensions/
   idraw_demo.svg             example with three layers
   tests/                     test drawings, in the list at Open SVG
   test_idraw_*.py            tests
-  idraw2_0*, idraw_deps/     the original iDraw 2.0 plugin by UUNA TEK, unchanged, and its dependencies
+  idraw_deps/                from the original iDraw 2.0 plugin by UUNA TEK, unchanged: its SVG reader and pyserial
 ```
 
 ## Architecture
