@@ -51,6 +51,7 @@ import os
 import queue
 import re
 import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -123,6 +124,7 @@ class Session:
             self.log.append("! " + self.settings_error)
         self.progress = None
         self.pause_layer = None
+        self.awake = None                   # the process that keeps the Mac awake, see stay_awake()
         self.svg_path = svg_path            # the document: from the command line or open_svg
         self.upload_dir = tempfile.TemporaryDirectory()   # files from open_svg, gone when the server ends
         self.test_file = ""                 # name of the test drawing from tests/ shown instead, or ""
@@ -136,6 +138,7 @@ class Session:
             kind, data = self.plotter.events.get()
             if kind == "state":
                 data = self.state_dict()
+                self.stay_awake()
             elif kind == "log":
                 self.log.append(data)
             elif kind == "error":
@@ -149,6 +152,21 @@ class Session:
             elif kind == "timing":
                 self.calibrate(data)
             self.broadcast(kind, data)
+
+    def stay_awake(self):
+        """A Mac does not go to sleep out of idleness while a plot runs or waits for the next pen; a closed lid or an empty
+        battery still end it. caffeinate goes when this program does, however that ends."""
+        if sys.platform != "darwin" or self.plotting == bool(self.awake):
+            return
+        if self.awake:
+            self.awake.terminate()
+            self.awake.wait()
+            self.awake = None
+        else:
+            try:
+                self.awake = subprocess.Popen(["/usr/bin/caffeinate", "-i", "-w", str(os.getpid())])
+            except OSError:
+                pass            # the plot goes on without
 
     def calibrate(self, t):
         """Keep the ratio of measured to estimated plot time per model (time factor); the Plot step

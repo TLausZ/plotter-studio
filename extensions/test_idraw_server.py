@@ -243,6 +243,43 @@ def damaged_settings():
     core.SETTINGS_FILE = keep
 
 
+def awake_while_plotting():
+    """A Mac on battery must not fall asleep while a plot runs or waits for a pen, and may do so at any other time."""
+    def soon(holds, what):
+        t0 = time.time()
+        while not holds():
+            assert time.time() - t0 < 10, what
+            time.sleep(0.01)
+    s = idraw_server.Session(sim=True)
+    short = "".join('<path d="M10 %dH15"/>' % y for y in range(10, 90))      # a pause comes soon
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">%s</svg>' % short
+    assert s.open_svg("short.svg", base64.b64encode(svg.encode()).decode()) == {"ok": True}
+    p, mac = s.plotter, sys.platform == "darwin"
+    run = lambda *cmds: [s.command({"cmd": c, "port": "Simulation", "dx": 5}) for c in cmds]
+    for last in ("resume", "stop", "disconnect"):
+        run("connect", "jog")
+        soon(lambda: not p.busy, "jog")
+        time.sleep(0.1)
+        assert s.awake is None
+        run("plot")
+        soon(lambda: p.status == "plotting", "plot")
+        if mac:
+            soon(lambda: s.awake, "nothing keeps the Mac awake")
+            pid = s.awake.pid
+            soon(lambda: "pid %d(caffeinate)" % pid in subprocess.run(["pmset", "-g", "assertions"], capture_output=True, text=True).stdout, "pmset")
+        p.pause()
+        soon(lambda: p.status == "paused", "paused")
+        assert not mac or s.awake and s.awake.pid == pid and s.awake.poll() is None
+        run(last)
+        if last == "resume":
+            soon(lambda: p.status == "plotting", "resumed")
+            assert not mac or s.awake.pid == pid
+            run("stop")
+        soon(lambda: not p.busy and s.awake is None, "still kept awake after " + last)
+        if mac:
+            assert subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode, "caffeinate still runs"
+
+
 def pen_up_when_the_server_ends():
     """Ctrl+C, the window of the terminal closed, the computer shut down, each in the middle of a line that takes more
     than 5 s: the plot stops and the pen goes up before the server ends. Only a second Ctrl+C does not wait."""
@@ -474,6 +511,7 @@ def main():
     other_websites()
     bad_numbers()
     damaged_settings()
+    awake_while_plotting()
     pen_up_when_the_server_ends()
     drawing_sent_when_changed()
     drawing_reused()
