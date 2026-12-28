@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: fixed: the board stayed empty when the page started in the Paper step.
 - 28 Dec 2026: animation in README and MANUAL.md recorded again with the four steps, by docs/make_animation.py.
 - 28 Dec 2026: polish after an unslop review: line icons instead of characters, section labels in sentence case, more space between groups, one kind of secondary button, notices in ink, slider in ink.
 - 28 Dec 2026: feed rates and line width moved into the Pen step, the Speed step is gone; four steps.

@@ -802,6 +802,16 @@ def check_plot_estimate(page):
     expect(page.locator("#est")).to_have_text("≈ " + dur(want))
 
 
+def check_reload_in_every_step(page):
+    """The page may start in any step: panel, readout and board are drawn each time."""
+    for i in range(4):
+        tab(page, i)
+        page.reload()
+        expect(page.locator("#steps li").nth(i)).to_have_class(re.compile("active"))
+        expect(page.locator("#pos")).to_have_text(re.compile(r"X -?\d"))
+        expect(page.locator("#preview #grid")).to_have_count(1)
+
+
 def check_view_survives_reload(page):
     """A reload keeps the step, zoom and pan, Sheet/Machine and the open placement details, also while plotting."""
     tab(page, 3)
@@ -962,7 +972,7 @@ CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keybo
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
+          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
 
 
 def main():

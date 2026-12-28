@@ -611,6 +611,7 @@ function wirePanel() {
     root.querySelectorAll('[data-jog]').forEach(b => b.onclick = () => { jogIdx = +b.dataset.jog; renderPanel(); });
   };
   wireCmds(P);
+  wirePanel.wireCmds = wireCmds;                             // before renderPosBox, which uses it
   P.querySelectorAll('[data-nz]').forEach(b => b.onclick = () => { const [k, d] = b.dataset.nz.split(','); const v = Math.max(0, +(S.state.profile[k] + +d).toFixed(2)); cmd('set_profile', {[k]: v}); });
   P.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => cmd('set_placement', {mode: b.dataset.pl}));
   P.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { const [h, v] = b.dataset.al.split(','); cmd('align', {h: h || null, v: v || null, margin: alignRef === 'margin' ? alignMargin : 0}); });
@@ -633,7 +634,6 @@ function wirePanel() {
   ['pen_up', 'pen_down', 'feed_draw', 'feed_travel', 'line_width'].forEach(k => on(k, 'change', e => cmd('set_profile', {[k]: e.target.value})));
   P.querySelectorAll('input[name=pm]').forEach(r => r.onchange = () => { cmd('set_pos_mode', {mode: r.value}); S.pos_mode = r.value; renderPosBox(); });
   renderPosBox();
-  wirePanel.wireCmds = wireCmds;
 }
 function pushProfileFields() { const a = {}; ['pen_up', 'pen_down', 'feed_draw', 'feed_travel', 'line_width'].forEach(k => { if ($(k)) a[k] = $(k).value; }); return cmd('set_profile', a); }
 function renderPosBox() {
