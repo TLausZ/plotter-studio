@@ -224,7 +224,7 @@ The pen calibration sheet from DrawingBotV3: ten fields of straight lines and te
 
 <img src="docs/tests/A4-portrait-mother.png" alt="An engraving of Dorothea Lange's Migrant Mother, made of thousands of short curved strokes" width="150" align="right">
 
-An engraving after Dorothea Lange's photograph Migrant Mother (1936), made by the author of Plotter Studio: 31'550 short paths on an A4 portrait sheet. It is the stress test: loading, the board and the path picker have to stay quick with it, which the e2e check large_drawing watches. With the default profile the estimate in step 5 is about 3 h 50 min. Set the paper to A4 portrait before plotting it.
+An engraving after Dorothea Lange's photograph Migrant Mother (1936), made by the author of Plotter Studio: 31'550 short paths on an A4 portrait sheet. It is the stress test: loading, the board and the path picker have to stay quick with it, which the e2e check large_drawing watches. With the default profile the estimate in step 4 is about 3 h 50 min. Set the paper to A4 portrait before plotting it.
 
 <br clear="all">
 
