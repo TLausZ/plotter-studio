@@ -26,7 +26,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     input line after a stopped plot), title-block (zoomed in on the board). Take them again
     with Shift-Cmd-4 on a Retina screen when these controls change.
 
-docs/manual-paper.png is made here too. The other pictures (manual-connect, manual-pen, manual-steps) are cut from single
+docs/manual-paper.png and docs/manual-pen.png are made here too. The other pictures (manual-connect, manual-steps) are cut from single
 steps of the panel and are not made by this script.
 """
 import glob
@@ -182,6 +182,9 @@ def ui_crops(page):
     tab(page, 4)
     shot("run", group("Run").locator(".row").first)
 
+    tab(page, 1)
+    tab(page, 2)
+    shot("../manual-pen", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#profSave", "#panel .hint")], pad=16))
     tab(page, 1)
     shot("paper-same", page.locator("#paperSame"))
     shot("../manual-paper", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#fmt", "#orient", "#panel .hint")], pad=16))

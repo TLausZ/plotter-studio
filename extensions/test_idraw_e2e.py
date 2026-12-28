@@ -62,7 +62,7 @@ def reset(page):
     page.evaluate("() => localStorage.clear()")
     page.reload()
     expect(page.locator("#steps li")).to_have_count(5)
-    page.click("#units button[data-unit=mm]")
+    select_cmd(page, "#unit", "mm")
     tab(page, 0)
     if page.locator("#connBtn").text_content() != "Disconnect":
         page.select_option("#port", "Simulation")
@@ -93,7 +93,7 @@ def check_connect_and_home(page):
     click_cmd(page, "button[data-cmd=home]")
     wait_idle(page)
     expect(page.locator("#status")).to_have_text("ready")
-    expect(page.locator("#pos")).to_have_text("X 0.0  Y 0.0 mm")
+    expect(page.locator("#pos")).to_have_text("X 0.0  Y 0.0")
     expect(page.locator("#penlbl")).to_have_text("pen ?")   # home does not move the pen
 
 
@@ -109,23 +109,23 @@ def check_keyboard_jog_and_pen(page):
     tab(page, 2)                      # Pen step shows the jog controls
     page.keyboard.press("2")          # 10 mm step
     page.keyboard.press("ArrowRight")
-    expect(page.locator("#pos")).to_have_text("X 10.0  Y 0.0 mm", timeout=10000)
+    expect(page.locator("#pos")).to_have_text("X 10.0  Y 0.0", timeout=10000)
     expect(page.locator("#penlbl")).to_have_text("pen up")   # jog raises the pen first
     page.keyboard.press("ArrowDown")
-    expect(page.locator("#pos")).to_have_text("X 10.0  Y 10.0 mm", timeout=10000)
+    expect(page.locator("#pos")).to_have_text("X 10.0  Y 10.0", timeout=10000)
     page.keyboard.press("Space")
     expect(page.locator("#penlbl")).to_have_text("pen down", timeout=10000)
     page.keyboard.press("Space")
     expect(page.locator("#penlbl")).to_have_text("pen up", timeout=10000)
     page.click("button[data-cmd=goto]")   # home symbol: back to the origin
-    expect(page.locator("#pos")).to_have_text("X 0.0  Y 0.0 mm", timeout=10000)
+    expect(page.locator("#pos")).to_have_text("X 0.0  Y 0.0", timeout=10000)
 
 
 def check_console(page):
     cli = page.locator("#cli")
     cli.fill("G1 X-20 Y-10 F3000")
     cli.press("Enter")
-    expect(page.locator("#pos")).to_have_text("X 10.0  Y 20.0 mm", timeout=10000)
+    expect(page.locator("#pos")).to_have_text("X 10.0  Y 20.0", timeout=10000)
     expect(page.locator("#log")).to_contain_text("> G1 X-20 Y-10 F3000")
     expect(page.locator("#trace line")).to_have_count(1)
     cli.press("ArrowUp")
@@ -327,9 +327,35 @@ def check_paper_same_as_drawing(page):
 
 
 def check_units(page):
-    page.click("#units button[data-unit=cm]")
-    expect(page.locator("#pos")).to_contain_text("cm")
-    assert page.evaluate("() => S.unit") == "cm"
+    select_cmd(page, "#unit", "cm")
+    expect(page.locator("#unit")).to_have_value("cm")
+    page.wait_for_function("() => S.unit === 'cm'")
+    tab(page, 2)
+    expect(page.locator(".jog .seg .btn")).to_have_text(["0.1", "1", "5"])
+    page.keyboard.press("2")
+    page.keyboard.press("ArrowRight")                      # moves the carriage, not the unit list
+    expect(page.locator("#pos")).to_have_text("X 1.00  Y 0.00", timeout=10000)
+    expect(page.locator("#unit")).to_have_value("cm")
+    wait_idle(page)
+
+
+def check_pen_height_steps(page):
+    """Pen step: − and + change the height by 0.5 mm, a typed value is taken; both in one row."""
+    tab(page, 2)
+    old = page.evaluate("() => S.state.profile")
+    for key in ("pen_up", "pen_down"):
+        click_cmd(page, "button[data-nz='%s,0.5']" % key)
+        expect(page.locator("#" + key)).to_have_value(re.compile("^%g$" % (old[key] + 0.5)))
+        click_cmd(page, "button[data-nz='%s,-0.5']" % key)
+        expect(page.locator("#" + key)).to_have_value("%g" % old[key])
+    page.fill("#pen_down", "4.2")
+    with page.expect_response(lambda r: "/api/cmd" in r.url):
+        page.press("#pen_down", "Enter")
+    page.wait_for_function("() => S.state.profile.pen_down === 4.2")
+    page.evaluate("v => cmd('set_profile', {pen_down: v})", old["pen_down"])
+    tops = [page.locator(s).bounding_box()["y"] for s in ("#pen_up", "#pen_down")]
+    assert tops[0] == tops[1], tops
+    wait_idle(page)
 
 
 def check_plot_with_pause(page):
@@ -402,7 +428,7 @@ def check_locked_while_plotting(page):
 
 
 def check_reset_button(page):
-    page.click("#units button[data-unit=cm]")
+    select_cmd(page, "#unit", "cm")
     page.locator("#zoom").fill("6")
     page.locator("#tbpos").click()
     tab(page, 1)
@@ -414,13 +440,13 @@ def check_reset_button(page):
     expect(page.locator("#resetDlg")).to_be_visible()
     page.click("#resetCancel")                     # cancel changes nothing
     expect(page.locator("#resetDlg")).to_be_hidden()
-    expect(page.locator("#pos")).to_contain_text("cm")
+    expect(page.locator("#unit")).to_have_value("cm")
     assert page.evaluate("() => S.paper_name") == "A3"
     page.click("#resetBtn")
     page.click("#resetGo")
     expect(page.locator("#steps li")).to_have_count(5)   # page reloaded
     expect(page.locator("#steps li").nth(0)).to_have_class(re.compile("active"))   # the saved view is gone
-    expect(page.locator("#pos")).to_contain_text("mm")
+    expect(page.locator("#unit")).to_have_value("mm")
     wait_paper(page, "A3", 420, 297)                     # paper stays
     assert page.evaluate("() => S.placement") == "1:1"
     expect(page.locator("#zoomlbl")).to_have_text("1×")
@@ -533,7 +559,7 @@ def check_travel_trace_during_plot(page):
     tab(page, 2)
     page.keyboard.press("2")
     page.keyboard.press("ArrowRight")
-    expect(page.locator("#pos")).to_have_text("X 10.0  Y 0.0 mm", timeout=10000)
+    expect(page.locator("#pos")).to_have_text("X 10.0  Y 0.0", timeout=10000)
     expect(page.locator("#trace line.up[x2='10']")).to_have_count(1)   # the jog's segment (reset may leave others)
     tab(page, 4)
     page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]").uncheck()
@@ -896,7 +922,7 @@ def check_drag_drawing(page):
 
 
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
-          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units,
+          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,

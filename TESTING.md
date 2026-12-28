@@ -19,6 +19,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | paper_and_title_block | format and orientation appear in the title block |
 | paper_fields_and_orientation | width/height fields and sheet rectangle follow format and orientation; Custom keeps the fields |
 | paper_same_as_drawing | Same as drawing takes format and orientation from the drawing's page, also turned by 90°; an unknown size becomes Custom; opening a drawing alone leaves the paper |
+| pen_height_steps | − and + change a pen height by 0.5 mm, a typed value is taken, both heights stand in one row |
 | units | cm in readout and title block, back to mm |
 | splitter | drag resizes the board, minimums for console and board, double-click resets and forgets |
 | zoom_and_pan | 4× quarters the viewBox around the centre, drag pans, 0.5× doubles it, double-click resets |

@@ -48,9 +48,9 @@ A file that cannot be read leaves the current drawing in place, and the log says
 
 The board on the left shows the sheet, the drawing and the carriage. Below it is the log with the console. On the right are the five steps, 1 Connect to 5 Plot. The tabs can be used in any order; a tick marks the steps that are done.
 
-The app bar at the top shows the status (ready, moving, plotting, paused), the position, the pen state, the unit switch (mm, cm, in), Open SVG, Reset and a red Stop.
+The app bar at the top shows the status (ready, moving, plotting, paused), the position with the unit (click it to choose mm, cm or in), the pen state, Open SVG, Reset and a red Stop.
 
-<img src="docs/ui/app-bar.png" alt="App bar: status Ready, position X 0.0 Y 0.0 mm, pen up, unit switch with mm selected, Open SVG, Reset, red Stop" width="600">
+<img src="docs/ui/app-bar.png" alt="App bar: status Ready, position X 0.0 Y 0.0 with the unit list at mm, pen up, Open SVG, Reset, red Stop" width="582">
 
 ## The five steps
 
@@ -84,13 +84,13 @@ Trace frame moves around the sheet with the pen up, so you can check the positio
 
 ### Pen
 
-Insert the pen. Down lowers it, Up raises it; the heights are in mm and can be changed in 0.5 mm steps with the buttons next to them, or with Shift+Up and Shift+Down on the keyboard. Lower the pen until it sits cleanly on the paper, raise it and check that it clears the sheet.
+Insert the pen. Down lowers it, Up raises it; the heights are in mm and can be changed in 0.5 mm steps with − and +, or typed, or with Shift+Up and Shift+Down on the keyboard. Lower the pen until it sits cleanly on the paper, raise it and check that it clears the sheet.
 
 Cycle lowers the pen, waits half a second and raises it. Test stroke draws a 30 mm line to the right of the current position and returns.
 
 Heights, feed rates and line width form a profile. Type a name under "Save as" and click Save to keep it; choose it later in Profile.
 
-<img src="docs/manual-pen.png" alt="Pen step: profile, pen heights with 0.5 mm buttons, Up, Down, Cycle, Test stroke, jog cross with step sizes" width="420">
+<img src="docs/manual-pen.png" alt="Pen step: profile, pen heights with − and +, Up, Down, Cycle, Test stroke, jog cross with step sizes" width="420">
 
 ### Speed
 
@@ -238,7 +238,7 @@ An engraving after Dorothea Lange's photograph Migrant Mother (1936), made by th
 
 ## The board
 
-Sheet fits the sheet into the view, Machine shows the whole travel range. The zoom slider on the left goes from 0.5× to 8×; drag on the board to pan, double-click to go back to the fitted view. The rulers follow the unit switch.
+Sheet fits the sheet into the view, Machine shows the whole travel range. The zoom slider on the left goes from 0.5× to 8×; drag on the board to pan, double-click to go back to the fitted view. The rulers follow the unit.
 
 <img src="docs/ui/board-tools.png" alt="Board tools: the corner button for the title block above the vertical zoom slider at 1x" width="48"> &nbsp; <img src="docs/ui/sheet-machine.png" alt="Sheet and Machine toggle with Sheet selected" width="165">
 
