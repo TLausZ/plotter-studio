@@ -329,7 +329,7 @@ function connectEvents() {
   const es = new EventSource('/api/events');
   const onSnapshot = data => {
     const prev = S; S = JSON.parse(data); done = S.progress ? S.progress.i : 0; pick = null;
-    if (prev && (prev.svg_name !== S.svg_name || prev.test_file !== S.test_file)) trace.length = 0;   // another drawing: old journey is meaningless
+    if (prev && (prev.svg_name !== S.svg_name || prev.test_file !== S.test_file)) { trace.length = 0; fitView(); }   // another drawing: old journey and zoom are meaningless
     renderAll();
     snaps++; if (snapWait) { snapWait(); snapWait = null; }
   };
@@ -648,7 +648,7 @@ $('zoom').oninput = e => { zoomIdx = +e.target.value; $('zoomlbl').textContent =
     const p = hov && $('resumeAt') && mm(hov); queued = false;
     svg.classList.toggle('pick', !!p && nearestStroke(p.x, p.y, px(8)) >= 0); }); };
   svg.onpointerleave = () => svg.classList.remove('pick');
-  svg.ondblclick = () => { zoomIdx = 2; panX = panY = 0; $('zoom').value = 2; $('zoomlbl').textContent = '1×'; renderPreview(); };
+  svg.ondblclick = () => { fitView(); renderPreview(); };
 }
 // command reference: [command, purpose, reply]; '*' = not verified on the DrawCore board
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -718,6 +718,7 @@ const TB_ICONS = {tl: '◰', tr: '◳', br: '◲', bl: '◱', off: '▢'};
 let pxPerMm = 3;
 const ZOOM = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];   // slider snaps to these factors relative to the fitted view
 let zoomIdx = 2, panX = 0, panY = 0;                // pan in mm
+function fitView() { zoomIdx = 2; panX = panY = 0; $('zoom').value = 2; $('zoomlbl').textContent = '1×'; }
 const px = n => n / pxPerMm;   // size in mm that renders as n screen pixels
 function renderPreview() {
   const st = S.state, [pw, ph] = S.paper;

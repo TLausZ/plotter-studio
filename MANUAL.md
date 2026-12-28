@@ -40,7 +40,7 @@ The start file takes the same options when it is run from a terminal.
 
 <img src="docs/ui/open-svg.png" alt="Open SVG button in the app bar" width="106">
 
-Open SVG in the app bar loads an SVG file from any drawing program, also from the iPad. After a change to the drawing, save it and open the same file again. The file needs a page size in mm or inches. Convert text to paths before saving; text and images are left out.
+Open SVG in the app bar loads an SVG file from any drawing program, also from the iPad. The board then shows the whole sheet. After a change to the drawing, save it and open the same file again; the zoom stays where it was. The file needs a page size in mm or inches. Convert text to paths before saving; text and images are left out.
 
 A file that cannot be read leaves the current drawing in place, and the log says why. While the plotter moves, no file can be opened.
 

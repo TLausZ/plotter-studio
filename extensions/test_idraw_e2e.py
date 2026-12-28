@@ -432,7 +432,11 @@ def check_test_drawing_dropdown(page):
 
 def check_open_svg(page):
     """Open SVG in the app bar: a picked file replaces the document, the same file again brings its
-    changes, a broken file leaves the drawing alone and says so in the log."""
+    changes, a broken file leaves the drawing alone and says so in the log. Another drawing is shown
+    whole, also when the page came back zoomed in; the same file again keeps the zoom."""
+    page.locator("#zoom").fill("5")
+    page.reload()
+    expect(page.locator("#zoomlbl")).to_have_text("3×")
     with open(os.path.join(HERE, "idraw_demo.svg"), encoding="utf-8") as f:
         demo = f.read()
     def pick(path):
@@ -449,6 +453,8 @@ def check_open_svg(page):
                 f.write(demo.replace("1 Frame", layer))
             pick(path)
             page.wait_for_function("n => S.svg_name === 'mine.svg' && S.layers[0].name === n", arg=layer)
+            expect(page.locator("#zoomlbl")).to_have_text("1×" if layer == "First" else "3×")
+            page.locator("#zoom").fill("5")
         with open(path, "w") as f:
             f.write("<svg")
         pick(path)
