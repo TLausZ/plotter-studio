@@ -352,43 +352,6 @@ def test_pen_up_when_the_server_ends():
 
 # ---------------------------------------------------------------- to test_idraw_e2e
 
-def sent(page, act):
-    """The commands the page sends during act()."""
-    cmds = []
-
-    def note(r):
-        if "/api/cmd" in r.url:
-            cmds.append(r.post_data_json["cmd"])
-    page.on("request", note)
-    act()
-    page.wait_for_timeout(150)
-    page.remove_listener("request", note)
-    wait_idle(page)
-    return cmds
-
-
-def check_keys_behind_a_dialog(page):
-    """An open dialog takes the keys: nothing moves behind it. Space on Cancel is a click on Cancel."""
-    wrong = []
-    for button, dialog in (("#resetBtn", "#resetDlg"), ("#refBtn", "#ref")):
-        for key in ("ArrowRight", "Space", "Shift+ArrowUp"):
-            page.click(button)
-            given(page.locator(dialog).is_visible(), dialog)
-            wrong += ["%s: %s" % (key, c) for c in sent(page, lambda: page.keyboard.press(key))]
-            page.evaluate("d => document.querySelector(d).close()", dialog)
-    assert not wrong, ", ".join(sorted(set(wrong)))
-
-
-def check_space_on_a_button(page):
-    """Space presses the button Tab has reached, as Enter does."""
-    tab(page, 3)
-    for key in ("Enter", "Space"):
-        page.focus("#panel [data-cmd=frame]")
-        cmds = sent(page, lambda: page.keyboard.press(key))
-        given(key == "Space" or cmds == ["frame"], cmds)
-    assert cmds == ["frame"], "Space on Trace drawing frame sends " + ", ".join(cmds)
-
-
 def check_steps_by_keyboard(page):
     """Tab reaches the steps, Enter opens one."""
     for _ in range(80):

@@ -312,6 +312,58 @@ def check_keyboard_jog_and_pen(page):
     expect(page.locator("#pos")).to_have_text("X 0.0  Y 0.0", timeout=10000)
 
 
+def sent(page, act):
+    """The commands the page sends during act()."""
+    cmds = []
+
+    def note(r):
+        if "/api/cmd" in r.url:
+            cmds.append(r.post_data_json["cmd"])
+    page.on("request", note)
+    act()
+    page.wait_for_timeout(150)
+    page.remove_listener("request", note)
+    wait_idle(page)
+    return cmds
+
+
+def check_keys_behind_a_dialog(page):
+    """An open dialog takes the keys: nothing moves behind it. Only Esc still stops. Space on Cancel is a click on Cancel."""
+    for button, dialog in (("#resetBtn", "#resetDlg"), ("#refBtn", "#ref")):
+        for key in ("ArrowRight", "Space", "Shift+ArrowUp", "2"):
+            page.click(button)
+            expect(page.locator(dialog)).to_be_visible()
+            assert sent(page, lambda: page.keyboard.press(key)) == [], (dialog, key)
+            if key == "Space":                              # the first button has the focus
+                expect(page.locator(dialog)).to_be_hidden()
+            page.evaluate("d => document.querySelector(d).close()", dialog)
+        page.click(button)
+        assert sent(page, lambda: page.keyboard.press("Escape")) == ["stop"], dialog
+        expect(page.locator(dialog)).to_be_hidden()
+        assert sent(page, lambda: page.keyboard.press("Space")) == ["pen_toggle"]       # closed: as before
+        assert sent(page, lambda: page.keyboard.press("Space")) == ["pen_toggle"]
+
+
+def check_space_on_a_button(page):
+    """Space presses the button Tab has reached, as Enter does. After a click with the mouse it moves the pen."""
+    tab(page, 3)
+    for key in ("Enter", "Space"):
+        page.focus("#panel [data-cmd=frame]")
+        assert sent(page, lambda: page.keyboard.press(key)) == ["frame"], key
+    page.focus("#adj summary")
+    assert sent(page, lambda: page.keyboard.press("Space")) == []
+    assert page.evaluate("() => $('adj').open")
+    page.evaluate("() => document.activeElement.blur()")
+    page.click("#adj summary")
+    assert not page.evaluate("() => $('adj').open")
+    for pen in ("pen down", "pen up"):
+        assert sent(page, lambda: page.keyboard.press("Space")) == ["pen_toggle"]
+        expect(page.locator("#penlbl")).to_have_text(pen)
+        assert not page.evaluate("() => $('adj').open")
+    page.evaluate("() => cmd('goto', {x: 0, y: 0})")        # back from the corner of the frame
+    wait_idle(page)
+
+
 def check_console(page):
     cli = page.locator("#cli")
     cli.fill("G1 X-20 Y-10 F3000")
@@ -1473,7 +1525,7 @@ def check_names_are_text(page):
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
 
 
-CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
+CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
