@@ -857,6 +857,8 @@ $('unit').onchange = e => { e.target.blur(); cmd('set_unit', {unit: e.target.val
 $('stop').onclick = () => cmd('stop');
 $('pauseGo').onclick = () => { $('overlay').classList.remove('show'); cmd('resume'); };
 $('pauseStop').onclick = () => { $('overlay').classList.remove('show'); cmd('stop'); };
+// a clicked button gives the focus back, else the next key (arrows, space) puts the focus ring on it; Tab still shows the ring
+document.addEventListener('click', e => { if (e.detail) e.target.closest?.('button')?.blur(); }, true);
 document.addEventListener('keydown', e => {
   const t = e.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
   const k = e.key;

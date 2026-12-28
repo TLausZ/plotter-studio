@@ -499,9 +499,10 @@ def check_test_drawing_dropdown(page):
     """List at Open SVG: a file from tests/ replaces the document, the first entry brings it back;
     switching clears trace, done marks and progress."""
     tab(page, 2)
+    before = page.locator("#trace line").count()           # the stop before may have left one, depending on its moment
     page.keyboard.press("2")
     page.keyboard.press("ArrowRight")                      # leaves one trace segment
-    expect(page.locator("#trace line")).to_have_count(1)
+    expect(page.locator("#trace line")).to_have_count(before + 1)
     tab(page, 2)
     files = page.locator("#testFile option").all_text_contents()
     assert files[0] == "idraw_demo.svg" and "A4-landscape-accuracy.svg" in files, files
@@ -802,6 +803,22 @@ def check_plot_estimate(page):
     expect(page.locator("#est")).to_have_text("≈ " + dur(want))
 
 
+def check_focus_ring(page):
+    """No focus ring on a clicked button when a key follows; Tab still shows it."""
+    ring = "() => document.activeElement.matches('button:focus-visible')"
+    tab(page, 2)
+    click_cmd(page, "button[data-cmd=cycle]")
+    wait_idle(page)
+    page.keyboard.press("ArrowRight")
+    wait_idle(page)
+    assert not page.evaluate(ring)
+    page.locator("#openBtn").focus()
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    assert page.evaluate(ring) and page.evaluate("() => getComputedStyle(document.activeElement).outlineStyle") == "solid"
+    page.evaluate("() => document.activeElement.blur()")
+
+
 def check_machine_view(page):
     """Machine shows the travel range; without a known range (motors released) it is greyed out,
     Sheet is marked and a click says what to do."""
@@ -1001,7 +1018,7 @@ CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keybo
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
+          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
 
 
 def main():
