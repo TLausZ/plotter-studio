@@ -504,14 +504,14 @@ function estimate() {
   return t;
 }
 const dur = s => { const m = Math.round(s / 60); return s < 59.5 ? `${Math.round(s)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };   // 48 s, 12 min, 3 h 48 min
-// what Sort paths saves, ticked or not: the travel next to the box, details and time in a popover (hover, tap)
+// what Sort paths saves, or would save while it is off: the travel next to the box, details and time in a popover (hover, tap)
 function sortHtml() {
   const [a, b] = S.sort_gain; if (!a) return '';
   const ft = S.unit === 'in', num = mm => (mm / (ft ? 304.8 : 1000)).toFixed(1), len = n => n + (ft ? ' ft' : ' m');
   const less = (num(a) - num(b)).toFixed(1), none = a - b < a * 0.01 || +less === 0;   // from the rounded values, so the popover adds up
   const t = none ? 'nothing' : '≈ ' + dur((a - b) / S.state.profile.feed_travel * 60 * (S.time_factor || 1));
-  $('sortPop').innerHTML = `<p>Travel with the pen up</p><dl><dt>as in the file</dt><dd>${len(num(a))}</dd><dt>sorted</dt><dd>${len(num(b))}</dd><dt>saves</dt><dd>${t}</dd></dl>`;
-  return `<button class="gain" id="sortGain" popovertarget="sortPop" popovertargetaction="show" aria-label="Travel saved by sorting, details">${none ? 'no gain' : '−' + len(less)}</button>`;
+  $('sortPop').innerHTML = `<p>Travel with the pen up</p><dl><dt>as in the file</dt><dd>${len(num(a))}</dd><dt>sorted</dt><dd>${len(num(b))}</dd><dt>${S.sorting ? 'saves' : 'would save'}</dt><dd>${t}</dd></dl>`;
+  return `<button class="gain" id="sortGain" popovertarget="sortPop" popovertargetaction="show" aria-label="Travel saved by sorting, details">${none ? 'no gain' : S.sorting ? '−' + len(less) : 'can save ' + len(less)}</button>`;
 }
 $('sortPop').addEventListener('beforetoggle', e => {   // under the number, inside the window
   const b = $('sortGain'); if (e.newState !== 'open' || !b) return;

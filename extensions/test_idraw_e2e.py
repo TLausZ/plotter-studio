@@ -798,7 +798,9 @@ def check_sort_paths(page):
     first = page.evaluate("() => JSON.stringify(S.strokes)")
     before = page.evaluate("() => estimate().travel")
     expect(page.locator("#sorting")).not_to_be_checked()
-    expect(page.locator("#sortGain")).to_have_text("−21.0 m")   # known before it is switched on
+    expect(page.locator("#sortGain")).to_have_text("can save 21.0 m")   # an offer while it is off
+    one_line = "() => Math.abs($('sortGain').getBoundingClientRect().top - $('sorting').getBoundingClientRect().top) < 12"
+    assert page.evaluate(one_line), "the number wraps to a second line"
     pop = page.locator("#sortPop")
     page.hover("#sortGain")
     expect(pop).to_be_visible()
@@ -806,7 +808,7 @@ def check_sort_paths(page):
     expect(pop).to_be_hidden()
     page.evaluate("() => $('sortGain').click()")             # as a tap: no mouse over it
     expect(pop).to_be_visible()
-    expect(pop).to_contain_text("as in the file21.5 msorted0.5 msaves≈ 3 min")
+    expect(pop).to_contain_text("as in the file21.5 msorted0.5 mwould save≈ 3 min")
     b, size = pop.bounding_box(), page.viewport_size
     assert b["x"] >= 0 and b["x"] + b["width"] <= size["width"] and b["y"] + b["height"] <= size["height"], b
     expect(page.locator("#sorting")).not_to_be_checked()     # the number does not switch
