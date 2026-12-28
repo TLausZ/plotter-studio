@@ -32,7 +32,7 @@ python3 idraw_server.py
 A file name behind it opens that drawing at once. Further options:
 
 - `--sim`: start with the simulator selected. It answers like a plotter and runs four times faster than real time.
-- `--lan`: the page can also be opened from an iPad or another computer in the same network; the server prints the address. Anyone on the network can then move the plotter, there is no password.
+- `--lan`: the page can also be opened from an iPad or another computer in the same network; the server prints the address. Anyone on the network can then move the plotter, there is no password. The page fits computers and tablets; it is not made for phones.
 - `--port N`: a fixed port. Without it the server takes 8765, or the next free one up to 8769.
 - `--no-browser`: do not open the page.
 

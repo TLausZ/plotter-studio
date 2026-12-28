@@ -193,7 +193,7 @@ Top app bar 56 px with the name on the left and, on the right, the status chip, 
 
 The board's view fits the sheet by default (rulers and a thin mat margin around it); the Machine toggle zooms out to the whole travel range and is greyed out while the range is unknown; it stays clickable and opens a popover with what to do, because a tooltip does not exist on a tablet. All board labels (rulers, title block, machine label, pen cross) are sized in screen pixels and converted to millimetres at render time, so they stay legible at every zoom.
 
-Under 900 px the layout stacks: the app bar stays on top while scrolling, board first at 60 vw height, then the step panel, then the log, and every button grows to 44 px.
+Under 900 px the layout stacks: the app bar stays on top while scrolling, board first at 60 vw height, then the step panel, then the log, and every button grows to 44 px. This is for a tablet held upright. Phones are left out: nothing is laid out or tested for them.
 
 ## Elevation & Depth
 

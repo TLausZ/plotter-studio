@@ -75,7 +75,7 @@ The server and e2e runs write their settings to an empty file in a temporary fol
 
 Known problems, `python3 test_idraw_known.py`: 17 checks, left from a review on 29 December 2026. Each one says how it should be and fails today; the output has a line for each with what happens now. `ok` means that all of them still fail. A check that passes is reported as `FIXED` and the script ends with an error, until the check has moved to the normal tests, where it has to pass from then on: `test_` to one of the first three scripts, `check_` to `CHECKS` in the browser tests. `BROKEN` means that the check itself no longer works.
 
-Not covered: screenshot comparisons, touch and tablet, the real plotter (checklist below).
+Not covered: screenshot comparisons, touch and tablet, the real plotter (checklist below). Phones are not supported and not tested.
 
 ## Checklist for the plotter
 

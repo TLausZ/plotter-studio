@@ -1,7 +1,7 @@
 # GitHub Pages with Just the Docs. README.md is the start page; titles and navigation order are set here,
 # not as front matter, so the Markdown files stay clean on github.com.
 title: Plotter Studio
-description: Interactive pen plotter control with a local web UI. Alpha.
+description: Interactive pen plotter control with a local web UI for computers and tablets. Alpha.
 remote_theme: just-the-docs/just-the-docs
 plugins:
   - jekyll-remote-theme

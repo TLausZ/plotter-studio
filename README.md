@@ -17,7 +17,7 @@
 
 # Plotter Studio
 
-Pen plotter control with a local web UI, for SVG drawings from any program. Built for the UUNA TEK iDraw; AxiDraw and plain GRBL plotters are supported but untested. Four steps: Connect, Paper, Pen, Plot. Runs without a device in a simulator, and on an iPad in the same network.
+Pen plotter control with a local web UI, for SVG drawings from any program. Built for the UUNA TEK iDraw; AxiDraw and plain GRBL plotters are supported but untested. Four steps: Connect, Paper, Pen, Plot. Runs without a device in a simulator, and on an iPad in the same network. The page is made for computers and tablets, not for phones.
 
 **Alpha.** Everything runs in the simulator, nothing has run on a real plotter yet. Have a plotter? Try it and tell us how it went in [issue #1](https://github.com/TLausZ/plotter-studio/issues/1); a note like "homing went to the wrong corner" already helps. Bug reports, pull requests and other plotters are welcome.
 
@@ -100,7 +100,7 @@ Not verified on a device yet, the iDraw H A1 comes first:
 - behaviour after `$SLP`
 - `G92` after releasing the motors
 
-Not built: copies, laser, multiple devices, webhook.
+Not built: copies, laser, multiple devices, webhook, a layout for phones.
 
 ## License
 
