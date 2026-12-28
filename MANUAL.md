@@ -48,15 +48,15 @@ A file that cannot be read leaves the current drawing in place, and the log says
 
 ## The page
 
-The board on the left shows the sheet, the drawing and the carriage. Below it is the log with the console. On the right are the five steps, 1 Connect to 5 Plot. The tabs can be used in any order; a tick marks the steps that are done.
+The board on the left shows the sheet, the drawing and the carriage. Below it is the log with the console. On the right are the four steps, 1 Connect to 4 Plot. The tabs can be used in any order; a tick marks the steps that are done.
 
 The app bar at the top shows the status (ready, moving, plotting, paused), the position with the unit (click it to choose mm, cm or in), the pen state, Open SVG, Reset and a red Stop.
 
 <img src="docs/ui/app-bar.png" alt="App bar: status Ready, position X 0.0 Y 0.0 with the unit list at mm, pen up, Open SVG, Reset, red Stop" width="612">
 
-## The five steps
+## The four steps
 
-<img src="docs/manual-steps.png" alt="The five step tabs: 1 Connect, 2 Paper, 3 Pen, 4 Speed, 5 Plot" width="500">
+<img src="docs/manual-steps.png" alt="The four step tabs: 1 Connect, 2 Paper, 3 Pen, 4 Plot" width="500">
 
 ### Connect
 
@@ -86,13 +86,11 @@ Insert the pen. Down lowers it, Up raises it; the heights are in mm and can be c
 
 Cycle lowers the pen, waits half a second and raises it. Test stroke draws a 30 mm line to the right of the current position and returns.
 
+Drawing and Travel are the feed rates with the pen down and up, in mm/min. Line is the width you measured on paper, in mm; it is printed in the title block.
+
 Heights, feed rates and line width form a profile. Type a name under "Save as" and click Save to keep it; choose it later in Profile.
 
-<img src="docs/manual-pen.png" alt="Pen step: profile, pen heights with − and +, Up, Down, Cycle, Test stroke, jog cross with step sizes" width="420">
-
-### Speed
-
-Feed rates for drawing and travel, in mm/min. Line width is the width you measured on paper; it is printed in the title block. Save profile stores the values in the current profile.
+<img src="docs/manual-pen.png" alt="Pen step: profile, pen heights with − and +, Up, Down, Cycle, Test stroke, feed rates and line width, jog cross with step sizes" width="420">
 
 ### Plot
 
@@ -194,7 +192,7 @@ Eight short lines, one under the other, meant to be drawn at pen heights from 3 
 
 <img src="docs/tests/A4-landscape-hidden-lines.png" alt="Two long lines; the upper one passes a grey filled square and an empty square, the lower one a grey ring" width="210" align="right">
 
-Two lines behind three shapes: a grey filled square, an empty square and a grey ring. With "Hide lines behind filled shapes" ticked in step 5, the upper line breaks off at the filled square and runs through the empty one, and the lower line breaks off in the grey band of the ring but shows in its hole. Untick the box and both lines run through everything. The fills themselves are not plotted, only the outlines.
+Two lines behind three shapes: a grey filled square, an empty square and a grey ring. With "Hide lines behind filled shapes" ticked in step 4, the upper line breaks off at the filled square and runs through the empty one, and the lower line breaks off in the grey band of the ring but shows in its hole. Untick the box and both lines run through everything. The fills themselves are not plotted, only the outlines.
 
 <br clear="all">
 

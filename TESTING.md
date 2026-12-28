@@ -13,7 +13,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | Check | What it verifies |
 |---|---|
 | connect_and_home | disconnect, status chip, connect to Simulation, home, position 0/0, pen unknown |
-| steps_fit_without_scrolling | each of the five steps fits the panel at 1280 × 690 |
+| steps_fit_without_scrolling | each of the four steps fits the panel at 1280 × 690 |
 | keyboard_jog_and_pen | keys 2 and arrows move 10 mm, Space toggles the pen, home symbol returns to origin |
 | console | hand-typed line updates position and trace, history with arrow up, reference dialog fills the input |
 | paper_and_title_block | format and orientation appear in the title block |
@@ -24,6 +24,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | splitter | drag resizes the board, minimums for console and board, double-click resets and forgets |
 | zoom_and_pan | 4× quarters the viewBox around the centre, drag pans, 0.5× doubles it, double-click resets |
 | title_block_corner | button cycles the four corners and off with the matching icon, the title block is a virtual last layer; off keeps the row with its Plot box empty and no strokes; box and corner button turn it on where the button would go next and off again, in step; the choice is a server setting and survives a reload |
+| speed_in_the_pen_step | feed rates and line width stand in the Pen step; Save keeps them in the profile |
 | title_block_switches | Corner button and the title block's Plot box used in turn, ten steps: after the box turned it off the button brings it back to the same corner, after the button turned it off both go on with bottom right; icon, box and the corner of the strokes agree after every step. |
 | reset_button | Reset in the app bar opens a dialog; Cancel changes nothing; Reset restores mm, 1:1, view, layers and keeps the paper, clears browser storage (the reloaded page starts at step 1 and stores only its new view), keeps the connection |
 | plot_with_pause | plot runs, pause dialog before the `!` layer, continue, finished with all strokes done (drawing plus title block) |
@@ -42,7 +43,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | path_stepping | The number field picks a path (Enter; beyond the last means the last), ‹ and › step one path per click and stop at the first, held down they run on and stop when released; Resume from N follows. |
 | large_drawing | Stress test: the engraving with 31'550 paths from tests/ loads and is drawn within 10 s with the busy dialog open meanwhile and closed afterwards, a click on the board picks a path; no plot (the 40× simulator outruns the page). |
 | plot_estimate | The time estimate next to Trace drawing frame equals `idraw_core.estimate` on the same paths and shows it with its parts in the hover text; a measured time factor for the model scales it. |
-| view_survives_reload | A reload keeps step 5, zoom 4× with the same viewBox, Machine and the open placement details; a reload during a plot comes back to step 5 with the plot running. |
+| view_survives_reload | A reload keeps step 4, zoom 4× with the same viewBox, Machine and the open placement details; a reload during a plot comes back to step 4 with the plot running. |
 | hidden_lines | The checkbox in the Plot step reloads the drawing with lines behind fills split; the setting survives a reload. |
 | sort_paths | The checkbox in the Plot step orders the paths for less travel and lowers the estimate; beside it stands "can save 21.0 m" while it is off, "−21.0 m" while it is on, or "no gain"; pointing at it or tapping it opens the travel in both orders and the time saved; the setting survives a reload; unticking brings the document's order back. |
 | placement_adjust | Position, scale, rotation: rotate by 90°, a preset keeps the rotation, 15° steps and the angle field (rounded to 15°), align right to a 10 mm margin, X field, scale 50 % halves the width, back to 1:1. |

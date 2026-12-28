@@ -61,7 +61,7 @@ def reset(page):
     1:1, connected to the simulator, homed, pen up, standing at the origin."""
     page.evaluate("() => localStorage.clear()")
     page.reload()
-    expect(page.locator("#steps li")).to_have_count(5)
+    expect(page.locator("#steps li")).to_have_count(4)
     select_cmd(page, "#unit", "mm")
     tab(page, 0)
     if page.locator("#connBtn").text_content() != "Disconnect":
@@ -77,7 +77,7 @@ def reset(page):
     select_cmd(page, "#fmt", "A4")
     select_cmd(page, "#orient", "landscape")
     wait_paper(page, "A4", 297, 210)
-    tab(page, 4)
+    tab(page, 3)
     page.click("button[data-pl='1:1']")
     tab(page, 0)
 
@@ -98,7 +98,7 @@ def check_connect_and_home(page):
 
 
 def check_steps_fit_without_scrolling(page):
-    for i in range(5):
+    for i in range(4):
         tab(page, i)
         over = page.evaluate("() => { const p = document.getElementById('panel'); return p.scrollHeight - p.clientHeight; }")
         assert over <= 1, "step %d overflows by %d px" % (i + 1, over)
@@ -221,7 +221,7 @@ def check_title_block_corner(page):
     corner = lambda: tb_corner(page)
     expect(btn).to_have_text("◲")
     assert corner() == "br"
-    tab(page, 4)
+    tab(page, 3)
     expect(tb_layer).to_have_count(1)
     for icon, want in [("◱", "bl"), ("◰", "tl"), ("◳", "tr")]:
         btn.click()
@@ -254,7 +254,7 @@ def check_title_block_switches(page):
     page.evaluate("() => cmd('set_title_block', {corner: 'br'})")
     btn, box = page.locator("#tbpos"), page.locator("#panel tr", has_text="Title block").locator("input[data-k=enabled]")
     expect(btn).to_have_text("◲")
-    tab(page, 4)
+    tab(page, 3)
     icons = {"br": "◲", "bl": "◱", "tl": "◰", "tr": "◳", "off": "▢"}
     steps = [("button", "bl"), ("button", "tl"), ("untick", "off"), ("button", "tl"),   # back where the box left it
              ("untick", "off"), ("tick", "tl"), ("button", "tr"), ("button", "off"),
@@ -300,7 +300,7 @@ def check_paper_same_as_drawing(page):
     """Paper step: the button takes the sheet from the drawing's page, also when it is turned; a page
     without a known format becomes Custom."""
     def drawing(name):
-        tab(page, 3)
+        tab(page, 2)
         select_cmd(page, "#testFile", name)
         page.wait_for_function("n => S.test_file === n", arg=name)
         tab(page, 1)
@@ -359,7 +359,7 @@ def check_pen_height_steps(page):
 
 
 def check_plot_with_pause(page):
-    tab(page, 4)
+    tab(page, 3)
     expect(page.locator("#layers tr, .layers tr, #panel input[type=checkbox]").first).to_be_visible()
     page.click("button[data-cmd=plot]")
     expect(page.locator("#status")).to_have_text("plotting", timeout=10000)
@@ -378,7 +378,7 @@ def check_plot_with_pause(page):
 def check_pause_button(page):
     """Pause in the Plot step: waits after the current path, the dialog survives a reload, Continue
     finishes the plot; the button is there only while plotting."""
-    tab(page, 4)
+    tab(page, 3)
     page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]").uncheck()
     page.wait_for_function("() => !S.layers[1].pause")
     expect(page.locator("#pauseBtn")).to_have_count(0)
@@ -405,8 +405,8 @@ def check_pause_button(page):
 
 def check_locked_while_plotting(page):
     """What changes the drawing is disabled while a plot runs or waits, in every step, and free afterwards."""
-    tab(page, 4)
-    ids = {4: ["#hiding", "#sorting", "button[data-pl=fit]", "#panel input[data-k=enabled] >> nth=0"],
+    tab(page, 3)
+    ids = {3: ["#hiding", "#sorting", "button[data-pl=fit]", "#panel input[data-k=enabled] >> nth=0"],
            1: ["#fmt", "#orient", "#paperSame"], 0: ["#model"]}
     header = ["#openBtn", "#testFile", "#resetBtn", "#tbpos"]
     click_cmd(page, "button[data-cmd=plot]")
@@ -431,7 +431,7 @@ def check_narrow_layout(page):
     """iPad upright: board, steps, log from top to bottom, and the app bar with Stop stays on top."""
     size = page.viewport_size
     page.set_viewport_size({"width": 820, "height": 1180})
-    tab(page, 4)
+    tab(page, 3)
     y = lambda s: page.locator(s).bounding_box()["y"]
     assert y("#preview") < y("#steps") < y("#panel") < y("#log"), [y(s) for s in ("#preview", "#steps", "#panel", "#log")]
     page.evaluate("() => $('cli').scrollIntoView()")
@@ -443,13 +443,32 @@ def check_narrow_layout(page):
     page.set_viewport_size(size)
 
 
+def check_speed_in_the_pen_step(page):
+    """Feed rates and line width stand in the Pen step; Save keeps them in the profile with the heights."""
+    tab(page, 2)
+    old = page.evaluate("() => [S.profile_name, S.state.profile]")
+    for key, value in (("feed_draw", "1500"), ("feed_travel", "7000"), ("line_width", "0.5")):
+        page.fill("#" + key, value)
+        with page.expect_response(lambda r: "/api/cmd" in r.url):
+            page.press("#" + key, "Enter")
+    page.wait_for_function("() => S.state.profile.line_width === 0.5")
+    page.fill("#profName", "speed-check")
+    page.click("#profSave")
+    page.wait_for_function("() => S.profiles['speed-check']")
+    p = page.evaluate("() => S.profiles['speed-check']")
+    assert (p["feed_draw"], p["feed_travel"], p["line_width"]) == (1500, 7000, 0.5), p
+    page.evaluate("([n, p]) => cmd('load_profile', {name: n}).then(() => cmd('set_profile', p))", old)
+    page.wait_for_function("v => S.state.profile.feed_draw === v", arg=old[1]["feed_draw"])
+    wait_idle(page)
+
+
 def check_reset_button(page):
     select_cmd(page, "#unit", "cm")
     page.locator("#zoom").fill("6")
     page.locator("#tbpos").click()
     tab(page, 1)
     select_cmd(page, "#fmt", "A3")
-    tab(page, 4)
+    tab(page, 3)
     page.click("button[data-pl=fit]")
     page.locator("#panel input[data-k=enabled]").first.uncheck()
     page.click("#resetBtn")
@@ -460,7 +479,7 @@ def check_reset_button(page):
     assert page.evaluate("() => S.paper_name") == "A3"
     page.click("#resetBtn")
     page.click("#resetGo")
-    expect(page.locator("#steps li")).to_have_count(5)   # page reloaded
+    expect(page.locator("#steps li")).to_have_count(4)   # page reloaded
     expect(page.locator("#steps li").nth(0)).to_have_class(re.compile("active"))   # the saved view is gone
     expect(page.locator("#unit")).to_have_value("mm")
     wait_paper(page, "A3", 420, 297)                     # paper stays
@@ -468,7 +487,7 @@ def check_reset_button(page):
     expect(page.locator("#zoomlbl")).to_have_text("1×")
     expect(page.locator("#tbpos")).to_have_text("◲")
     expect(page.locator("#status")).to_have_text("ready")   # connection stays
-    tab(page, 4)
+    tab(page, 3)
     for box in page.locator("#panel input[data-k=enabled]").all():
         expect(box).to_be_checked()
     expect(page.locator("#panel input[data-k=pause]").nth(0)).not_to_be_checked()   # "1 Frame"
@@ -477,13 +496,13 @@ def check_reset_button(page):
 
 
 def check_test_drawing_dropdown(page):
-    """Speed step: a file from tests/ replaces the document, the first entry brings it back;
+    """List at Open SVG: a file from tests/ replaces the document, the first entry brings it back;
     switching clears trace, done marks and progress."""
     tab(page, 2)
     page.keyboard.press("2")
     page.keyboard.press("ArrowRight")                      # leaves one trace segment
     expect(page.locator("#trace line")).to_have_count(1)
-    tab(page, 3)
+    tab(page, 2)
     files = page.locator("#testFile option").all_text_contents()
     assert files[0] == "idraw_demo.svg" and "A4-landscape-accuracy.svg" in files, files
     groups = page.evaluate("() => [...document.querySelectorAll('#testFile optgroup')].map(g => [g.label, g.children.length])")
@@ -493,12 +512,12 @@ def check_test_drawing_dropdown(page):
     expect(page.locator("#trace line")).to_have_count(0)
     expect(page.locator("#strokes path.done")).to_have_count(0)
     assert page.evaluate("() => S.progress") is None
-    tab(page, 4)
-    expect(page.locator("#panel tr", has_text="Accuracy")).to_have_count(1)
     tab(page, 3)
+    expect(page.locator("#panel tr", has_text="Accuracy")).to_have_count(1)
+    tab(page, 2)
     select_cmd(page, "#testFile", "")
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg' && S.test_file === ''")
-    tab(page, 4)
+    tab(page, 3)
     expect(page.locator("#panel tr", has_text="1 Frame")).to_have_count(1)
 
 
@@ -547,7 +566,7 @@ def check_outside_sheet_warning(page):
     wait_paper(page, "Custom", 148, 105)
     assert page.evaluate("() => S.outside") > 0 and page.evaluate("() => S.beyond") == 0
     expect(page.locator("#strokes path.out").first).to_be_visible()
-    tab(page, 4)
+    tab(page, 3)
     expect(page.locator("#panel .msg", has_text="leave the sheet")).to_have_count(1)
     page.click("button[data-cmd=plot]")
     expect(page.locator("#outDlg")).to_be_visible()
@@ -566,7 +585,7 @@ def check_outside_sheet_warning(page):
     wait_paper(page, "A4", 297, 210)
     page.wait_for_function("() => S.outside === 0")
     expect(page.locator("#strokes path.out")).to_have_count(0)
-    tab(page, 4)
+    tab(page, 3)
     expect(page.locator("#panel .msg", has_text="leave the sheet")).to_have_count(0)
 
 
@@ -577,7 +596,7 @@ def check_travel_trace_during_plot(page):
     page.keyboard.press("ArrowRight")
     expect(page.locator("#pos")).to_have_text("X 10.0  Y 0.0", timeout=10000)
     expect(page.locator("#trace line.up[x2='10']")).to_have_count(1)   # the jog's segment (reset may leave others)
-    tab(page, 4)
+    tab(page, 3)
     page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]").uncheck()
     click_cmd(page, "button[data-cmd=plot]")
     expect(page.locator("#log")).to_contain_text("Plot finished.", timeout=120000)
@@ -598,7 +617,7 @@ def check_travel_trace_during_plot(page):
 
 def check_stop_button(page):
     """The red Stop in the app bar ends a plot like Esc."""
-    tab(page, 4)
+    tab(page, 3)
     page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]").uncheck()
     click_cmd(page, "button[data-cmd=plot]")
     expect(page.locator("#status")).to_have_text("plotting", timeout=10000)
@@ -610,7 +629,7 @@ def check_stop_button(page):
 
 
 def check_stop_with_escape(page):
-    tab(page, 4)
+    tab(page, 3)
     page.click("button[data-cmd=plot]")
     expect(page.locator("#status")).to_have_text("plotting", timeout=10000)
     page.keyboard.press("Escape")
@@ -648,7 +667,7 @@ def check_model_dropdown(page):
 
 def check_resume_from_path(page):
     """After a stop the Run group offers a slider and Resume; the plot continues from the picked path."""
-    tab(page, 4)
+    tab(page, 3)
     page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]").uncheck()
     click_cmd(page, "button[data-cmd=plot]")
     expect(page.locator("#status")).to_have_text("plotting", timeout=10000)
@@ -669,7 +688,7 @@ def check_resume_from_path(page):
 
 def check_path_picker(page):
     """Plot step without a stop first: a click on a path on the board picks it, Plot this path draws just that path."""
-    tab(page, 4)
+    tab(page, 3)
     expect(page.locator("#pickN")).to_have_value("1")
     n = page.evaluate("() => S.strokes.length")
     x, y = page.evaluate("""() => { const el = document.querySelectorAll('#strokes path')[5];
@@ -702,7 +721,7 @@ def check_path_picker(page):
 
 def check_path_stepping(page):
     """The arrows next to the path number step one path per click and run on while held; the number field picks a path."""
-    tab(page, 4)
+    tab(page, 3)
     n = page.evaluate("() => S.strokes.length")
     page.fill("#pickN", "1")                                  # an earlier plot may have moved the pick on
     page.press("#pickN", "Enter")
@@ -736,7 +755,7 @@ def check_path_stepping(page):
 def check_large_drawing(page):
     """Stress test: the engraving with 31'550 paths loads, is drawn on the board and a click picks a path, in a few seconds.
     No plot: at 40x the simulator sends progress faster than the page draws it."""
-    tab(page, 3)
+    tab(page, 2)
     t0 = time.time()
     page.select_option("#testFile", "A4-portrait-mother.svg")
     expect(page.locator("#busyDlg")).to_be_visible()          # busy dialog while the server loads
@@ -747,14 +766,14 @@ def check_large_drawing(page):
     expect(page.locator("#busyDlg")).to_be_hidden()           # closed once the board is drawn
     loaded = time.time() - t0
     assert loaded < 10, "loading took %.1f s" % loaded
-    tab(page, 4)
+    tab(page, 3)
     x, y = page.evaluate("""() => { const el = document.querySelectorAll('#strokes path')[15000];
         const p = el.getPointAtLength(el.getTotalLength() / 2).matrixTransform(el.getScreenCTM()); return [p.x, p.y]; }""")
     page.mouse.click(x, y)                                    # dense lines: the nearest path may be a neighbour
     expect(page.locator("#strokes path.sel")).to_have_count(1)
     i = page.evaluate("() => [...document.querySelectorAll('#strokes path')].findIndex(p => p.classList.contains('sel'))")
     expect(page.locator("#pickN")).to_have_value(str(i + 1))
-    tab(page, 3)
+    tab(page, 2)
     select_cmd(page, "#testFile", "")
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'", timeout=20000)
 
@@ -762,7 +781,7 @@ def check_large_drawing(page):
 def check_plot_estimate(page):
     """Plot step: the time estimate next to Trace drawing frame matches idraw_core.estimate; a measured
     time factor for the model scales it."""
-    tab(page, 4)
+    tab(page, 3)
     strokes, profile, pen_s = page.evaluate("() => [S.strokes.map(s => s.pts), S.state.profile, S.pen_s]")
     want = idraw_core.estimate([(pts, None, None, 0) for pts in strokes], profile, pen_s)["total"]
     assert abs(page.evaluate("() => estimate().total") - want) < 1e-6, (page.evaluate("() => estimate()"), want)
@@ -785,13 +804,13 @@ def check_plot_estimate(page):
 
 def check_view_survives_reload(page):
     """A reload keeps the step, zoom and pan, Sheet/Machine and the open placement details, also while plotting."""
-    tab(page, 4)
+    tab(page, 3)
     page.locator("#zoom").fill("6")                           # 4x
     page.click("button[data-fit=machine]")
     page.click("#adj summary")
     vb = page.locator("#preview").get_attribute("viewBox")
     page.reload()
-    expect(page.locator("#steps li").nth(4)).to_have_class(re.compile("active"))
+    expect(page.locator("#steps li").nth(3)).to_have_class(re.compile("active"))
     expect(page.locator("#zoomlbl")).to_have_text("4×")
     expect(page.locator("button[data-fit=machine]")).to_have_class(re.compile(r"\bon\b"))
     expect(page.locator("#adj")).to_have_attribute("open", "")
@@ -801,7 +820,7 @@ def check_view_survives_reload(page):
     click_cmd(page, "button[data-cmd=plot]")
     expect(page.locator("#status")).to_have_text("plotting", timeout=10000)
     page.reload()                                             # in the middle of a plot
-    expect(page.locator("#steps li").nth(4)).to_have_class(re.compile("active"))
+    expect(page.locator("#steps li").nth(3)).to_have_class(re.compile("active"))
     expect(page.locator("#status")).to_have_text("plotting")
     expect(page.locator("#adj")).not_to_have_attribute("open", "")
     page.keyboard.press("Escape")
@@ -811,21 +830,21 @@ def check_view_survives_reload(page):
 
 def check_hidden_lines(page):
     """Plot step: the checkbox reloads the drawing with lines behind fills removed."""
-    tab(page, 3)
+    tab(page, 2)
     select_cmd(page, "#testFile", "A4-landscape-hidden-lines.svg")
     page.wait_for_function("() => S.svg_name === 'A4-landscape-hidden-lines.svg'")
     n = page.evaluate("() => S.strokes.length")
-    tab(page, 4)
+    tab(page, 3)
     expect(page.locator("#hiding")).not_to_be_checked()
     page.check("#hiding")
     page.wait_for_function("(n) => S.hiding && S.strokes.length === n + 3", arg=n)
     page.reload()                                            # the setting is remembered
-    expect(page.locator("#steps li")).to_have_count(5)
-    tab(page, 4)
+    expect(page.locator("#steps li")).to_have_count(4)
+    tab(page, 3)
     expect(page.locator("#hiding")).to_be_checked()
     page.uncheck("#hiding")
     page.wait_for_function("(n) => !S.hiding && S.strokes.length === n", arg=n)
-    tab(page, 3)
+    tab(page, 2)
     select_cmd(page, "#testFile", "")
 
 
@@ -834,10 +853,10 @@ def check_sort_paths(page):
     """Plot step: the checkbox orders the paths for less travel, the estimate drops, the setting
     survives a reload, unticking brings the document's order back; the number beside it tells the travel it
     saves, pointing at it or tapping shows the details with the time."""
-    tab(page, 3)
+    tab(page, 2)
     select_cmd(page, "#testFile", "A4-landscape-accuracy.svg")
     page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
-    tab(page, 4)
+    tab(page, 3)
     first = page.evaluate("() => JSON.stringify(S.strokes)")
     before = page.evaluate("() => estimate().travel")
     expect(page.locator("#sorting")).not_to_be_checked()
@@ -863,29 +882,29 @@ def check_sort_paths(page):
     over = page.evaluate("() => { const p = document.getElementById('panel'); return p.scrollHeight - p.clientHeight; }")
     assert over <= 1, "the number makes the step overflow by %d px" % over
     page.reload()
-    expect(page.locator("#steps li")).to_have_count(5)
-    tab(page, 4)
-    expect(page.locator("#sorting")).to_be_checked()
+    expect(page.locator("#steps li")).to_have_count(4)
     tab(page, 3)
+    expect(page.locator("#sorting")).to_be_checked()
+    tab(page, 2)
     select_cmd(page, "#testFile", "A4-landscape-pen-height.svg")
     page.wait_for_function("() => S.svg_name === 'A4-landscape-pen-height.svg'")
-    tab(page, 4)
+    tab(page, 3)
     page.evaluate("() => { S.sort_gain = [1000, 995]; renderPanel(); }")
     expect(page.locator("#sortGain")).to_have_text("no gain")
-    tab(page, 3)
+    tab(page, 2)
     select_cmd(page, "#testFile", "A4-landscape-accuracy.svg")
     page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
-    tab(page, 4)
+    tab(page, 3)
     page.uncheck("#sorting")
     page.wait_for_function("s => !S.sorting && JSON.stringify(S.strokes) === s", arg=first)
-    tab(page, 3)
+    tab(page, 2)
     select_cmd(page, "#testFile", "")
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
 
 
 def check_placement_adjust(page):
     """Plot step: rotate in 90° and 15° steps and by the angle field, align to the margin, X field and scale; presets keep the rotation."""
-    tab(page, 4)
+    tab(page, 3)
     page.click("#adj summary")
     click_cmd(page, "button[data-rot='1']")                   # default step 90°
     page.wait_for_function("() => S.tf.rot === 90 && S.placement === 'custom'")
@@ -919,7 +938,7 @@ def check_placement_adjust(page):
 
 def check_drag_drawing(page):
     """With Position, scale, rotation open, dragging the drawing moves it by the dragged distance."""
-    tab(page, 4)
+    tab(page, 3)
     page.click("#adj summary")
     c0 = page.evaluate("() => S.content")
     # screen point of the drawing's centre, and screen pixels per mm
@@ -939,7 +958,7 @@ def check_drag_drawing(page):
 
 
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
-          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps,
+          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,

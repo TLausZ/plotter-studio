@@ -26,8 +26,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     input line after a stopped plot), title-block (zoomed in on the board). Take them again
     with Shift-Cmd-4 on a Retina screen when these controls change.
 
-docs/manual-connect.png, manual-paper.png and manual-pen.png are made here too. manual-steps.png is cut from single
-steps of the panel and are not made by this script.
+docs/manual-steps.png, manual-connect.png, manual-paper.png and manual-pen.png are made here too.
 """
 import glob
 import os
@@ -77,10 +76,10 @@ def manual_resume(page):
     tab(page, 1)
     select(page, "#fmt", "A4")
     select(page, "#orient", "landscape")
-    tab(page, 3)
+    tab(page, 2)
     select(page, "#testFile", "")
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
-    tab(page, 4)
+    tab(page, 3)
     page.click("button[data-pl='1:1']")
     page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]").uncheck()
     page.wait_for_function("() => !S.layers[1].pause")
@@ -141,10 +140,10 @@ def ui_crops(page):
     tab(page, 1)
     select(page, "#fmt", "A4")
     select(page, "#orient", "landscape")
-    tab(page, 3)
+    tab(page, 2)
     select(page, "#testFile", "")
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
-    tab(page, 4)
+    tab(page, 3)
     page.click("button[data-pl='1:1']")
     page.wait_for_function("() => S.placement === '1:1'")
     group = lambda title: page.locator("#panel .grp", has=page.locator("h2", has_text=title))
@@ -169,21 +168,22 @@ def ui_crops(page):
     shot("placement", page.locator("#adj"))
     page.click("#adj summary")
     shot("layers", group("Layers"))
-    tab(page, 3)
+    tab(page, 2)
     select(page, "#testFile", "A4-landscape-accuracy.svg")
-    tab(page, 4)
+    tab(page, 3)
     page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
     page.evaluate("() => $('sortGain').click()")                # as a tap: shot() moves the mouse away
     shot("sort-result", clip=around([page.locator(s).bounding_box() for s in ("#hiding", "#sortGain", "#sortPop")]))
     page.mouse.click(5, 5)
-    tab(page, 3)
+    tab(page, 2)
     select(page, "#testFile", "")
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
-    tab(page, 4)
+    tab(page, 3)
     shot("run", group("Run").locator(".row").first)
 
     tab(page, 1)
     tab(page, 0)
+    shot("../manual-steps", page.locator("#steps"))
     shot("../manual-connect", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#connBtn", "#model", "#panel .grp:last-child")], pad=6))
     tab(page, 2)
     shot("../manual-pen", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#profSave", "#panel .hint")], pad=6))
@@ -191,7 +191,7 @@ def ui_crops(page):
     shot("paper-same", page.locator("#paperSame"))
     shot("../manual-paper", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#fmt", "#orient", "#panel .hint")], pad=16))
     select(page, "#fmt", "A5")                                    # the A4 drawing at 1:1 leaves an A5 sheet
-    tab(page, 4)
+    tab(page, 3)
     page.wait_for_function("() => S.outside > 0")
     shot("outside-notice", page.locator("#panel .msg", has_text="leave the sheet"))
     page.click("button[data-cmd=plot]")
@@ -199,7 +199,7 @@ def ui_crops(page):
     page.click("#outCancel")
     tab(page, 1)
     select(page, "#fmt", "A4")
-    tab(page, 4)
+    tab(page, 3)
     page.wait_for_function("() => S.outside === 0")
 
     pause = page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]")

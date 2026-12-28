@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: feed rates and line width moved into the Pen step, the Speed step is gone; four steps.
 - 28 Dec 2026: test drawings moved to the arrow at Open SVG; width and height only for Custom paper; one Stop; upright tablet: steps before the log, app bar stays; no model is called tested before the checklist is done.
 - 28 Dec 2026: test_idraw_gcode.py (replay of the G-code, faults, random stops) and what it found: Resume left out the rest of an interrupted path; a long slow line could end the plot with "No reply"; replies were one line off after connecting; an error left the pen on the paper; Disconnect during a plot ended in an error; AxiDraw rounding added up.
 - 28 Dec 2026: what changes the drawing is locked while a plot runs or is paused.

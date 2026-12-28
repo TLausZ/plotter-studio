@@ -282,7 +282,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
 
 <script>
 'use strict';
-const STEPS = ['Connect','Paper','Pen','Speed','Plot'];
+const STEPS = ['Connect','Paper','Pen','Plot'];
 const UNIT = {mm:1, cm:10, in:25.4};
 const DEC = {mm:1, cm:2, in:2};
 const JOG = {mm:[1,10,50], cm:[0.1,1,5], in:[0.05,0.5,2]};
@@ -357,13 +357,13 @@ function connectEvents() {
     requestAnimationFrame(() => setTimeout(() => { try { onSnapshot(e.data); } finally { busyOff(); } }, 0));
   });
   es.addEventListener('state', e => { if (!S) return; const prev = S.state; S.state = JSON.parse(e.data); addTrace(prev, S.state); renderPause(); renderReadout(); renderPen(); if (step === 2) syncPenFields();
-    if (step !== 4 && step !== 2 && running(prev) !== running(S.state)) renderPanel();   // lock and unlock; step 3 Pen has nothing locked
-    if (step === 4 && ((prev.status === 'plotting') !== (S.state.status === 'plotting') || prev.pausing !== S.state.pausing)) renderPanel(); });   // the Run group differs while plotting (Pause or the path picker)
+    if (step !== 3 && step !== 2 && running(prev) !== running(S.state)) renderPanel();   // lock and unlock; step 3 Pen has nothing locked
+    if (step === 3 && ((prev.status === 'plotting') !== (S.state.status === 'plotting') || prev.pausing !== S.state.pausing)) renderPanel(); });   // the Run group differs while plotting (Pause or the path picker)
   es.addEventListener('log', e => logLine(JSON.parse(e.data)));
   es.addEventListener('progress', e => { const p = JSON.parse(e.data); done = p.i; S.progress = p; renderProgress(); markDone(); });
   es.addEventListener('pause', e => { if (S) S.pause_layer = JSON.parse(e.data); });   // the state event that follows shows the dialog
   es.addEventListener('done', e => { $('overlay').classList.remove('show'); logLine('Plot ' + JSON.parse(e.data) + '.');
-    if (step === 4) renderPanel(); });   // a short plot can begin and end between two state events, so the picker would keep the old path
+    if (step === 3) renderPanel(); });   // a short plot can begin and end between two state events, so the picker would keep the old path
   es.addEventListener('error', e => { if (e.data) logLine('! ' + JSON.parse(e.data)); });
   es.onerror = () => { $('status').textContent = 'no server'; $('status').className = 'chip error'; };
 }
@@ -409,7 +409,7 @@ function renderReadout() {
   pen.textContent = st.z_up === null ? 'pen ?' : (st.z_up ? 'pen up' : 'pen down');
   pen.className = 'pen ' + (st.z_up === null ? '' : (st.z_up ? 'up' : 'down'));
 }
-function showStep(i) { step = Math.max(0, Math.min(4, i)); renderSteps(); renderPanel(); saveView(); }
+function showStep(i) { step = Math.max(0, Math.min(STEPS.length - 1, i)); renderSteps(); renderPanel(); saveView(); }
 
 // ---------------------------------------------------------------- panel
 const tf = (id, label, value, opts = {}) =>
@@ -460,11 +460,7 @@ function renderPanel() {
       + grp('Profile', `<div class="row">${sel('prof', 'Profile', Object.keys(S.profiles), S.profile_name)}${tf('profName', 'Save as', S.profile_name, {cls: 'grow', mono: false})}<button class="btn outlined" id="profSave">Save</button></div>`)
       + grp('Heights', `<div class="row" style="gap:20px">${penStep('pen_up', 'Up')}${penStep('pen_down', 'Down')}</div>
         <div class="row"><button class="btn tonal" data-cmd="pen_up">Up</button><button class="btn tonal" data-cmd="pen_down">Down</button><button class="btn outlined" data-cmd="cycle">Cycle</button><button class="btn outlined" data-cmd="test_stroke">Test stroke</button></div>`)
-      + grp('Move carriage', jogHtml(), 'wide');
-  } else if (step === 3) {
-    h = hdr('Speed', '')
-      + grp('Feed rates', `<div class="row">${tf('feed_draw', 'Drawing', pr.feed_draw, {cls: 'grow', suffix: 'mm/min'})}${tf('feed_travel', 'Travel', pr.feed_travel, {cls: 'grow', suffix: 'mm/min'})}</div>
-        <div class="row">${tf('line_width', 'Line width, measured', pr.line_width, {cls: 'grow', suffix: 'mm'})}<button class="btn outlined" id="profSave2">Save profile</button></div>`)
+      + grp('Speed and line width', `<div class="row">${tf('feed_draw', 'Drawing', pr.feed_draw, {cls: 'grow', suffix: 'mm/min'})}${tf('feed_travel', 'Travel', pr.feed_travel, {cls: 'grow', suffix: 'mm/min'})}${tf('line_width', 'Line, measured', pr.line_width, {cls: 'grow', suffix: 'mm'})}</div>`)
       + grp('Move carriage', jogHtml(), 'wide');
   } else {
     const rows = S.layers.map((l, i) => `<tr><td><input type="checkbox" data-layer="${i}" data-k="enabled" ${l.enabled ? 'checked' : ''} aria-label="Plot layer ${l.name}"></td>
@@ -591,7 +587,7 @@ function nearestStroke(x, y, tol) {
     if (d < bd) { bd = d; best = i; } } });
   return best;
 }
-function renderProgress() { if (step !== 4) return; if (!$('pbar')) return renderPanel(); const p = S.progress; $('pbar').style.width = (p.total ? 100 * p.done / p.total : 0) + '%'; $('ptxt').textContent = progressText(); }
+function renderProgress() { if (step !== 3) return; if (!$('pbar')) return renderPanel(); const p = S.progress; $('pbar').style.width = (p.total ? 100 * p.done / p.total : 0) + '%'; $('ptxt').textContent = progressText(); }
 function syncPenFields() { const pr = S.state.profile; ['pen_up', 'pen_down'].forEach(k => { const e = $(k); if (e && document.activeElement !== e) e.value = pr[k]; }); }
 
 function wirePanel() {
@@ -626,7 +622,6 @@ function wirePanel() {
   on('fmt', 'change', applyPaper); on('orient', 'change', applyPaper); on('paperApply', 'click', applyPaper); on('paperSame', 'click', paperFromDrawing);
   on('prof', 'change', e => cmd('load_profile', {name: e.target.value}));
   on('profSave', 'click', () => { pushProfileFields(); cmd('save_profile', {name: $('profName').value}); });
-  on('profSave2', 'click', () => { pushProfileFields(); cmd('save_profile', {}); });
   ['pen_up', 'pen_down', 'feed_draw', 'feed_travel', 'line_width'].forEach(k => on(k, 'change', e => cmd('set_profile', {[k]: e.target.value})));
   P.querySelectorAll('input[name=pm]').forEach(r => r.onchange = () => { cmd('set_pos_mode', {mode: r.value}); S.pos_mode = r.value; renderPosBox(); });
   renderPosBox();
@@ -666,7 +661,7 @@ $('zoom').oninput = e => { zoomIdx = +e.target.value; $('zoomlbl').textContent =
   const svg = $('preview'); let drag = null, move = null, down = null;
   const mm = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
   const onDrawing = e => { const c = S && S.content, p = mm(e);
-    return c && step === 4 && adjOpen && !S.state.busy && p.x >= c[0] && p.x <= c[2] && p.y >= c[1] && p.y <= c[3]; };
+    return c && step === 3 && adjOpen && !S.state.busy && p.x >= c[0] && p.x <= c[2] && p.y >= c[1] && p.y <= c[3]; };
   const shift = (dx, dy) => svg.querySelectorAll('#strokes path:not(.tb)').forEach(el => el.setAttribute('transform', `translate(${dx} ${dy})`));
   svg.onpointerdown = e => {
     down = [e.clientX, e.clientY];
@@ -876,7 +871,7 @@ $('tbpos').onclick = () => cmd('set_title_block', {corner: 'next'});   // the se
 // restore the view saved by saveView(); Reset clears it with the rest of the storage
 try {
   const v = JSON.parse(localStorage.view || '{}'), num = x => typeof x === 'number' && isFinite(x);
-  if ([0, 1, 2, 3, 4].includes(v.step)) step = v.step;
+  if ([0, 1, 2, 3].includes(v.step)) step = v.step;
   if (ZOOM[v.zoomIdx]) { zoomIdx = v.zoomIdx; $('zoom').value = zoomIdx; $('zoomlbl').textContent = ZOOM[zoomIdx] + '×'; }
   if (num(v.panX) && num(v.panY)) { panX = v.panX; panY = v.panY; }
   fitMachine = v.fitMachine === true; adjOpen = v.adjOpen === true;
