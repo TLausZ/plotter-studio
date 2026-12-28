@@ -5,6 +5,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 ## Next
 
 - Hardware test on the plotter (iDraw A1): work through the checklist in TESTING.md.
+- Known problems: `python3 test_idraw_known.py` in `extensions/` lists them, with what happens now.
 - Test realtime commands (`!`, `~`, `?` during a move, `$J=`); if they work, make Stop immediate.
 
 ## Ideas

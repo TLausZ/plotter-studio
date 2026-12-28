@@ -1,6 +1,6 @@
 # Testing
 
-Four scripts for the computer, all plain that print `ok` (no test framework). Run them from `extensions/`.
+Five scripts for the computer, all plain that print `ok` (no test framework). Run them from `extensions/`. The first four have to pass, the fifth lists what is still wrong.
 
 Logic, `python3 test_idraw_core.py`: axis mapping and G-code of a plot run, origin after jog and `G92`, stop ends after the current line, resume from path N, plot only one path, plot time estimate and the timing of a run (pauses left out, none after a stop), placement modes, rotation and alignment, hidden lines (a filled shape looked up by its edges beside the line gives the same pieces as with every edge; a line along the edge of a shape stays whole if the shape has no stroke and is drawn once if it has one; a drawing without any stroke keeps its outlines), points left out (each at most 0.01 mm from the line drawn, no line longer than 5 mm by it), the curves of a small drawing enlarged (a circle of 5 mm is as round at 190 mm as one drawn that large), test patterns, console parser (G0/G1, G90/G91, G92, `$H`, `$1`).
 
@@ -66,6 +66,8 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | drag_drawing | With Position, scale, rotation open, dragging the drawing on the board moves it by the dragged distance; 1:1 brings it back. |
 
 The server and e2e runs write their settings to an empty file in a temporary folder, so they start from the defaults and never touch `idraw_interactive_settings.json`. Add a check by writing `check_<name>(page)`, listing it in `CHECKS`, and adding its line to the table above. A click or a select that sends a command goes through `click_cmd` or `select_cmd`, which wait for the server's reply: the server is threaded, so two commands sent back to back can finish in the wrong order.
+
+Known problems, `python3 test_idraw_known.py`: 27 checks from a review on 29 December 2026. Each one says how it should be and fails today; the output has a line for each with what happens now. `ok` means that all of them still fail. A check that passes is reported as `FIXED` and the script ends with an error, until the check has moved to the normal tests, where it has to pass from then on: `test_` to one of the first three scripts, `check_` to `CHECKS` in the browser tests. `BROKEN` means that the check itself no longer works.
 
 Not covered: screenshot comparisons, touch and tablet, the real plotter (checklist below).
 
