@@ -426,7 +426,7 @@ class Session:
 
         # settings; these do not move the machine except a live pen height change
         if cmd == "set_profile":
-            width = p.profile["line_width"]
+            before = dict(p.profile)
             for k in ("pen_up", "pen_down", "feed_draw", "feed_travel", "line_width"):
                 if k in a:
                     p.profile[k] = float(a[k]) if k in ("pen_up", "pen_down", "line_width") else int(float(a[k]))
@@ -434,8 +434,10 @@ class Session:
             if key in a and p.connected and not p.busy and p.z_up is not None:
                 p.start(p.pen_up if p.z_up else p.pen_down) if key == "pen_down" else p.start(p.pen_up)
             p.emit("state", None)
-            if self.joining and p.profile["line_width"] != width and not self.plotting:
-                self.broadcast("snapshot", self.snapshot())     # other paths are joined
+            new = {k for k in before if p.profile[k] != before[k]}
+            if not self.plotting and (self.joining and "line_width" in new or
+                                      self.tb_corner != "off" and new & {"line_width", "feed_draw", "feed_travel"}):
+                self.broadcast("snapshot", self.snapshot())     # other paths are joined, other text in the title block
             return {"ok": True}
         if cmd == "load_profile":
             name = a.get("name")

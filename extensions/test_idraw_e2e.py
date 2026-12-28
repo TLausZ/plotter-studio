@@ -1224,6 +1224,30 @@ def check_hidden_lines(page):
 
 
 
+def check_title_block_follows_the_pen_fields(page):
+    """A new pen width or feed shows in the title block at once, while the next field and an unsaved name stay as typed; pen heights send no drawing."""
+    tb = "() => JSON.stringify(S.strokes.filter(s => s.layer === S.tb_index))"
+    tab(page, 2)
+    old = page.evaluate("() => S.state.profile")
+    page.fill("#profName", "not saved yet")
+    for field, value, following in (("feed_draw", "1234", "feed_travel"), ("feed_travel", "5678", "line_width"), ("line_width", "0.77", None)):
+        was = page.evaluate(tb)
+        page.fill("#" + field, value)
+        page.press("#" + field, "Tab")
+        page.wait_for_function("w => (%s)() !== w" % tb, arg=was, timeout=5000)
+        if following:
+            expect(page.locator("#" + following)).to_be_focused()
+    assert page.input_value("#profName") == "not saved yet"
+    seen = page.evaluate("() => snaps")
+    page.evaluate("() => cmd('set_profile', {pen_up: 0.7})")
+    page.evaluate("() => cmd('set_profile', {line_width: 0.77})")     # nothing new
+    page.wait_for_function("() => S.state.profile.pen_up === 0.7")
+    assert page.evaluate("() => snaps") == seen
+    page.evaluate("p => cmd('set_profile', p)", old)
+    page.wait_for_function("w => S.state.profile.line_width === w", arg=old["line_width"])
+    wait_idle(page)
+
+
 def check_join_paths(page):
     """Plot step: Join paths tells the pen lifts it saves, joins gaps up to the pen width and follows it; typing in the
     Pen step is not disturbed by the new drawing; unticking brings the separate paths back."""
@@ -1375,7 +1399,7 @@ CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, ch
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing]
+          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing]
 
 
 def main():

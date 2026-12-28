@@ -404,7 +404,7 @@ function connectEvents() {
   const onSnapshot = data => {
     const prev = S; S = JSON.parse(data); done = S.progress ? S.progress.i : 0; pick = null;
     if (prev && (prev.svg_name !== S.svg_name || prev.test_file !== S.test_file)) { trace.length = 0; fitView(); }   // another drawing: old journey and zoom are meaningless
-    // another pen width joins other paths and sends a snapshot: the fields of the Pen step may be in use, leave them
+    // another pen width or feed changes the title block or the joined paths and sends a snapshot: the fields of the Pen step may be in use, leave them
     const same = o => JSON.stringify([o.profile_name, Object.keys(o.profiles), o.unit]);
     penStepStays = !!prev && step === 2 && same(prev) === same(S); renderAll(); penStepStays = false;
     snaps++; if (snapWait) { snapWait(); snapWait = null; }
