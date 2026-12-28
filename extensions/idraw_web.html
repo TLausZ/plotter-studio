@@ -322,6 +322,8 @@ let adjOpen = false, alignRef = 'sheet', alignMargin = 10, rotStep = 90;   // pl
 let keepView = true;   // false from Reset on, so a late snapshot cannot write the old view back
 function saveView() { if (keepView) try { localStorage.view = JSON.stringify({step, zoomIdx, panX, panY, fitMachine, adjOpen, follow}); } catch (e) {} }
 const $ = id => document.getElementById(id);
+// names of layers, files and profiles are text, also between quotes in an attribute; a layer name comes from the drawing
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
 // ---------------------------------------------------------------- units
 const u = () => S ? S.unit : 'mm';
@@ -495,8 +497,8 @@ function showStep(i) { step = Math.max(0, Math.min(STEPS.length - 1, i)); render
 
 // ---------------------------------------------------------------- panel
 const tf = (id, label, value, opts = {}) =>
-  `<div class="tf ${opts.cls || 'w'}"><label for="${id}">${label}${opts.suffix ? ' (' + opts.suffix + ')' : ''}</label><input id="${id}" class="${opts.mono === false ? '' : 'mono'}" value="${value}" ${opts.attrs || ''}></div>`;
-const opt = (o, current) => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${v}" ${v === current ? 'selected' : ''}>${t}</option>`; };
+  `<div class="tf ${opts.cls || 'w'}"><label for="${id}">${label}${opts.suffix ? ' (' + opts.suffix + ')' : ''}</label><input id="${id}" class="${opts.mono === false ? '' : 'mono'}" value="${esc(value)}" ${opts.attrs || ''}></div>`;
+const opt = (o, current) => { const [v, t] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${v === current ? 'selected' : ''}>${esc(t)}</option>`; };
 // options: values, [value, text] pairs, or {group, options} for an <optgroup>
 const sel = (id, label, options, current, cls = 'grow', attrs = '') =>
   `<div class="tf ${cls}"><label for="${id}">${label}</label><select id="${id}" ${attrs}>${options.map(o => o.group
@@ -520,7 +522,7 @@ function renderPanel() {
   let h = '';
   if (step === 0) {
     const cur = S.sim && !st.connected ? 'Simulation' : (st.transport || (S.ports[1] || 'Simulation'));
-    h = hdr('Connect', `Drawing: <b>${S.svg_name}</b>${S.svg_error ? ' <span style="color:var(--md-error)">(' + S.svg_error + ')</span>' : ''}`)
+    h = hdr('Connect', `Drawing: <b>${esc(S.svg_name)}</b>${S.svg_error ? ' <span style="color:var(--md-error)">(' + esc(S.svg_error) + ')</span>' : ''}`)
       + grp('Machine', `<div class="row">${sel('port', 'Port', S.ports, cur, 'grow', st.connected ? 'disabled' : '')}
         <button class="btn ${st.connected ? 'outlined' : 'filled'}" data-cmd="${st.connected ? 'disconnect' : 'connect'}" id="connBtn">${st.connected ? 'Disconnect' : 'Connect'}</button></div>
         <div class="row">${sel('model', 'Model', S.models, st.model)}</div>
@@ -545,10 +547,10 @@ function renderPanel() {
       + grp('Speed and pen width', `<div class="row">${tf('feed_draw', 'Drawing', pr.feed_draw, {cls: 'grow', suffix: 'mm/min'})}${tf('feed_travel', 'Travel', pr.feed_travel, {cls: 'grow', suffix: 'mm/min'})}${tf('line_width', 'Pen width', pr.line_width, {cls: 'grow', suffix: 'mm'})}</div>`)
       + grp('Move carriage', jogHtml(), 'wide');
   } else {
-    const rows = S.layers.map((l, i) => `<tr><td><input type="checkbox" data-layer="${i}" data-k="enabled" ${l.enabled ? 'checked' : ''} aria-label="Plot layer ${l.name}"></td>
-      <td><input type="checkbox" data-layer="${i}" data-k="pause" ${l.pause ? 'checked' : ''} aria-label="Pause before ${l.name}"></td><td>${l.name} <span class="mono" style="color:var(--md-on-surface-variant)">${l.n ?? ''}</span></td></tr>`).join('');   // n is null for the title block when off
+    const rows = S.layers.map((l, i) => `<tr><td><input type="checkbox" data-layer="${i}" data-k="enabled" ${l.enabled ? 'checked' : ''} aria-label="Plot layer ${esc(l.name)}"></td>
+      <td><input type="checkbox" data-layer="${i}" data-k="pause" ${l.pause ? 'checked' : ''} aria-label="Pause before ${esc(l.name)}"></td><td>${esc(l.name)} <span class="mono" style="color:var(--md-on-surface-variant)">${l.n ?? ''}</span></td></tr>`).join('');   // n is null for the title block when off
     const p = S.progress, pct = p && p.total ? 100 * p.done / p.total : 0;
-    h = hdr('Plot', `${S.svg_name} · page ${size(S.page)} · paper ${size(S.paper)}`)
+    h = hdr('Plot', `${esc(S.svg_name)} · page ${size(S.page)} · paper ${size(S.paper)}`)
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>
         ${adjustHtml()}
         ${st.origin_set ? '' : `<div class="msg">Origin not set. Go to ${stepLink(1)}, or plot from the current position.</div>`}${outsideMsg()}`)
@@ -808,7 +810,6 @@ $('zoom').oninput = e => { zoomIdx = +e.target.value; $('zoomlbl').textContent =
   svg.ondblclick = $('zoomlbl').onclick = () => { fitView(); renderPreview(); };
 }
 // command reference: [command, purpose, reply]; '*' = not verified on the DrawCore board
-const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 const REF = [
   ['Machine'],
   ['$H', 'Homing cycle; afterwards the head is at the home corner', 'ok when done'],

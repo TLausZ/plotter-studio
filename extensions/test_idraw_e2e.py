@@ -6,6 +6,8 @@ Each check is one function; add a new check by writing check_<name>(page) and li
 reset(page) runs before every check, so checks are independent of their order and a single one
 can be run by name: python3 test_idraw_e2e.py splitter zoom_and_pan
 """
+import base64
+import html
 import math
 import os
 import re
@@ -1430,12 +1432,53 @@ def check_drag_drawing(page):
     page.wait_for_function("(x) => S.placement === '1:1' && Math.abs(S.content[0] - x) < 0.01", arg=c0[0])
 
 
+def check_names_are_text(page):
+    """A layer name comes from the file, a profile name can hold anything, a file on the command line has any name:
+    all are shown as they are, never read as HTML. A profile with a quote in its name can be chosen again."""
+    tag = lambda i: '6" & <i id=injected%d>red</i>' % i
+    layer, profile, name = tag(1), tag(2), tag(3)
+    svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="100mm" height="100mm"
+        viewBox="0 0 100 100"><g inkscape:groupmode="layer" inkscape:label="%s"><path d="M10 10H20"/></g></svg>""" % html.escape(layer)
+    session, injected = idraw_server.Handler.session, page.locator("[id^=injected]")
+    page.evaluate("data => cmd('open_svg', {name: 'names.svg', data})", base64.b64encode(svg.encode()).decode())
+    page.wait_for_function("n => S.layers[0].name === n", arg=layer)
+    session.svg_name, session.svg_error = name, "bad " + name         # as after a start with a broken file of this name
+    page.reload()
+    page.wait_for_function("() => S")
+    tab(page, 0)
+    expect(page.locator(".hdr p")).to_have_text("Drawing: %s (bad %s)" % (name, name))
+    assert injected.count() == 0
+    session.svg_error = None
+    tab(page, 3)
+    expect(page.locator(".hdr p")).to_contain_text(name)
+    expect(page.locator(".layers")).to_contain_text(layer)
+    labels = [page.locator(".layers input").nth(i).get_attribute("aria-label") for i in (0, 1)]
+    assert labels == ["Plot layer " + layer, "Pause before " + layer] and injected.count() == 0, labels
+    tab(page, 2)
+    page.fill("#profName", profile)
+    page.click("#profSave")
+    page.wait_for_function("n => S.profile_name === n", arg=profile)
+    select_cmd(page, "#prof", "Default")
+    page.wait_for_function("() => S.profile_name === 'Default'")
+    select_cmd(page, "#prof", profile)
+    page.wait_for_function("n => S.profile_name === n", arg=profile)
+    expect(page.locator("#profName")).to_have_value(profile)
+    assert page.evaluate("() => $('prof').selectedOptions[0].textContent") == profile and injected.count() == 0
+    page.click("#profDel")
+    expect(page.locator("#delText")).to_have_text(profile)
+    click_cmd(page, "#delGo")
+    page.wait_for_function("n => S.profile_name === 'Default' && !(n in S.profiles)", arg=profile)
+    with open(os.path.join(HERE, "idraw_demo.svg"), "rb") as f:
+        page.evaluate("data => cmd('open_svg', {name: 'idraw_demo.svg', data})", base64.b64encode(f.read()).decode())
+    page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
+
+
 CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing]
+          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
 
 
 def main():

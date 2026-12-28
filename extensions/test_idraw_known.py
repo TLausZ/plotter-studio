@@ -416,34 +416,6 @@ def check_decimal_comma(page):
         page.evaluate("() => cmd('set_profile', {line_width: 0.3})")
 
 
-def check_names_are_text(page):
-    """A layer name comes from the file, a profile name can hold anything: both are shown as they are, never read as
-    HTML. A profile with a quote in its name can be chosen again."""
-    def show(name, text):
-        page.evaluate("([name, data]) => cmd('open_svg', {name, data})", [name, base64.b64encode(text.encode()).decode()])
-    layer, profile = '6" <i id=fromLayer>red</i>', '0.5" <i id=fromProfile>red</i>'
-    with open(DEMO) as f:
-        demo = f.read()
-    try:
-        show("names.svg", svg('<g inkscape:groupmode="layer" inkscape:label="%s">%s</g>' % (html.escape(layer), LINE % 'stroke="#000"')))
-        tab(page, 3)
-        given(page.evaluate("() => S.layers[0].name") == layer, "the layer is not read")
-        assert page.locator("#fromLayer").count() == 0, "the name of a layer is read as HTML"
-        assert layer in page.locator(".layers").text_content()
-        tab(page, 2)
-        page.fill("#profName", profile)
-        click_cmd(page, "#profSave")
-        given(soon(lambda: page.evaluate("() => S.profile_name") == profile), "the profile is not saved")
-        for i in (0, page.evaluate("p => Object.keys(S.profiles).indexOf(p)", profile)):
-            with page.expect_response(lambda r: "/api/cmd" in r.url):
-                page.select_option("#prof", index=i)
-        assert soon(lambda: page.evaluate("() => S.profile_name") == profile, 1), "a profile with a quote in its name cannot be chosen"
-        assert page.locator("#fromProfile").count() == 0, "the name of a profile is read as HTML"
-    finally:
-        page.evaluate("p => cmd('delete_profile', {name: p})", profile)
-        show("idraw_demo.svg", demo)
-
-
 def check_stop_on_a_phone(page):
     """Stop is in the window of a phone, too, without scrolling sideways."""
     phone = page.context.browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
