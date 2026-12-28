@@ -18,7 +18,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     Crops of single elements at device scale 2, on the demo drawing, A4 landscape, 1:1, iDraw A4,
     connected and homed: app-bar (status to Stop), profile, open-svg, paper-same, placement (Position, scale, rotation unfolded),
     layers, sort-result (Sort paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
-    pause (the button while plotting), pause-dialog (before "!2 Detail red"), follow (on, at 3x), board-tools (corner button and
+    stop (the app bar while plotting), pause (the button while plotting), pause-dialog (before "!2 Detail red"), follow (on, at 3x), board-tools (corner button and
     zoom), title-block, sheet-machine, machine-unknown (after Release motors), status-busy, not-connected, splitter, command-reference,
     reset-dialog. The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
@@ -225,6 +225,9 @@ def ui_crops(page):
     page.wait_for_function("() => S.layers[1].pause")
     page.click("button[data-cmd=plot]")
     page.wait_for_selector("#pauseBtn")
+    box = page.locator("#status").bounding_box()
+    box["x"] -= 40; box["width"] += 40                          # the chip shifts while the position changes
+    shot("stop", clip=around([box, page.locator("#stop").bounding_box()]))
     shot("pause", page.locator("#pauseBtn"))
     page.wait_for_selector("#overlay.show", timeout=60000)
     shot("pause-dialog", clip=dialog("#overlay .dialog"))

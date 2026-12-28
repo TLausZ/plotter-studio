@@ -50,9 +50,11 @@ A file that cannot be read leaves the current drawing in place, and the log says
 
 The board on the left shows the sheet, the drawing and the carriage. Below it is the log with the console. On the right are the four steps, 1 Connect to 4 Plot. The tabs can be used in any order; a tick marks the steps that are done.
 
-The app bar at the top shows the status (ready, moving, plotting, paused), the position with the unit (click it to choose mm, cm or in), the pen state, Open SVG, Reset and a red Stop.
+The app bar at the top shows the status (ready, moving, plotting, paused), the position with the unit (click it to choose mm, cm or in), the pen state, Open SVG, Reset and Stop. Stop turns red while the machine moves, plots or is paused; it can be clicked at any time, like Esc.
 
-<img src="docs/ui/app-bar.png" alt="App bar: status Ready, position X 0.0 Y 0.0 with the unit list at mm, pen up, Open SVG, Reset, red Stop" width="612">
+<img src="docs/ui/stop.png" alt="App bar while plotting: status Plotting and the red Stop button" width="612">
+
+<img src="docs/ui/app-bar.png" alt="App bar: status Ready, position X 0.0 Y 0.0 with the unit list at mm, pen up, Open SVG, Reset, Stop" width="612">
 
 ## The four steps
 

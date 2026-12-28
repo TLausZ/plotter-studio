@@ -154,6 +154,31 @@ def check_nothing_is_silent_without_connection(page):
     wait_idle(page)
 
 
+def check_stop_is_red_only_while_moving(page):
+    """Stop is a quiet button at rest and red while the machine moves, plots or waits; same place and size, never disabled."""
+    stop = page.locator("#stop")
+    red, quiet = re.compile(r"\bdanger\b"), re.compile(r"\boutlined\b")
+    wait_idle(page)
+    expect(stop).to_have_class(quiet)
+    rest = stop.bounding_box()
+    page.evaluate("() => cmd('goto', {x: 250, y: 180})")
+    expect(stop).to_have_class(red)
+    assert stop.bounding_box() == rest
+    wait_idle(page)
+    expect(stop).to_have_class(quiet)
+    for status, look in (("plotting", red), ("paused", red), ("disconnected", quiet), ("error", quiet), ("ready", quiet)):
+        page.evaluate("s => { S.state.status = s; renderReadout(); }", status)
+        expect(stop).to_have_class(look)
+        expect(stop).to_be_enabled()
+    page.evaluate("() => cmd('plot')")
+    expect(stop).to_have_class(red)
+    stop.click()
+    wait_idle(page)
+    expect(stop).to_have_class(quiet)
+    page.evaluate("() => cmd('goto', {x: 0, y: 0})")
+    wait_idle(page)
+
+
 def check_busy_lights_up_the_status(page):
     """A key pressed while the carriage still moves: the status chip lights up, a held key adds one line to the log."""
     lit = "() => $('status').getAnimations().some(a => a.id === 'busy')"
@@ -1222,7 +1247,7 @@ def check_drag_drawing(page):
     page.wait_for_function("(x) => S.placement === '1:1' && Math.abs(S.content[0] - x) < 0.01", arg=c0[0])
 
 
-CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_busy_lights_up_the_status, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
+CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,

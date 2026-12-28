@@ -59,7 +59,7 @@ button,input,select{font:inherit;color:inherit}
 .filled:hover{box-shadow:var(--e1)}
 .outlined{background:var(--md-surface-container-lowest);color:var(--md-primary);border:1px solid var(--md-outline)}
 .text{color:var(--md-primary);padding:0 12px}
-.danger{background:var(--md-error);color:var(--md-on-error)}
+.danger{background:var(--md-error);color:var(--md-on-error);border:1px solid transparent}   /* as wide as outlined: Stop changes between the two */
 .icon-btn{width:40px;height:40px;padding:0;border-radius:20px;font-size:16px}
 .icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
@@ -234,7 +234,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
   <div class="combo" id="openGroup"><button class="btn outlined" id="openBtn" title="Open a drawing, or the same file again after a change">Open SVG</button><select id="testFile" title="Test drawings" aria-label="Test drawings"></select></div>
   <input type="file" id="openFile" accept=".svg,image/svg+xml" aria-label="SVG file" hidden>
   <button class="btn text" id="resetBtn" title="Back to the defaults">Reset</button>
-  <button class="btn danger" id="stop" title="Stop after the current line (Esc)">Stop</button>
+  <button class="btn outlined" id="stop" title="Stop after the current line (Esc)">Stop</button>
 </header>
 <div id="sortPop" class="pop" popover></div>
 <div id="rangePop" class="pop" popover role="status"></div>
@@ -445,6 +445,8 @@ function renderReadout() {
     b.disabled = running(st); b.title = b.disabled ? LOCK_HINT : b.dataset.title;
   }
   if (st.connected && $('connPop').matches(':popover-open')) $('connPop').hidePopover();
+  // red only while there is something to stop; never disabled, the shown state can lag
+  $('stop').className = 'btn ' + (st.status === 'moving' || running(st) ? 'danger' : 'outlined');
   const s = $('status'); s.textContent = st.status; s.className = 'chip ' + st.status;
   $('pos').textContent = 'X ' + toU(st.x) + '  Y ' + toU(st.y);
   const pen = $('penlbl');
