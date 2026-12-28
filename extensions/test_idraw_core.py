@@ -269,18 +269,20 @@ def test_pause():
                     assert p.pausing
             move(x, y, feed)
         p._move_abs = spy
-        lift = p.pen_up
+        lift, lifts = p.pen_up, []
         def pen_up():
             lift()
-            if then == "stop in between" and p._pause.is_set() and len(drawn) == at + 1:
-                p.stop()                         # arrives just before the wait
+            if p._pause.is_set():
+                lifts.append(1)                  # 1: end of the path, 2: on the way into the pause
+                if then == "stop in between" and len(lifts) == 2:
+                    p.stop()                     # after the loop's stop check, before the wait
         p.pen_up = pen_up
         p.start(p.plot_strokes, strokes, pauses)
         waits = 0
         t0 = time.time()
         while p._worker.is_alive():
             assert time.time() - t0 < 10, "hangs"
-            if p.status == "paused" and not p._resume.is_set():
+            if p.status == "paused" and not p._resume.is_set() and then != "stop in between":
                 waits += 1
                 assert p.z_up and not p.pausing
                 p.stop() if then == "stop" else p.resume()
@@ -294,7 +296,7 @@ def test_pause():
         return drawn, [d for k, d in ev if k == "pause"], [d for k, d in ev if k == "done"], waits, p
     assert run(1)[:4] == ([0, 1, 2, 3], [None], ["finished"], 1)
     assert run(1, then="stop")[:4] == ([0, 1], [None], ["stopped"], 1)
-    assert run(1, then="stop in between")[0] == [0, 1]
+    assert run(1, then="stop in between")[:3] == ([0, 1], [None], ["stopped"])
     assert run(1, (0, 0, 1, 1), {1: "red"})[:4] == ([0, 1, 2, 3], ["red"], ["finished"], 1)
     drawn, pauses, _done, _waits, p = run(3)     # on the last path: nothing left to pause, not kept for the next plot
     assert drawn == [0, 1, 2, 3] and pauses == []
