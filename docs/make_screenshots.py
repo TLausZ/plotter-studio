@@ -19,7 +19,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     connected and homed: app-bar (status to Stop), open-svg, paper-same, placement (Position, scale, rotation unfolded),
     layers, sort-result (Sort paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     pause (the button while plotting), pause-dialog (before "!2 Detail red"), board-tools (corner button and
-    zoom), sheet-machine, splitter, command-reference,
+    zoom), sheet-machine, machine-unknown (after Release motors), splitter, command-reference,
     reset-dialog. The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
     estimate-tooltip, path-number-tooltip, console-log (log and
@@ -213,6 +213,10 @@ def ui_crops(page):
     shot("pause-dialog", clip=dialog("#overlay .dialog"))
     page.click("#pauseStop")
     page.wait_for_function("() => S.state.status === 'ready' && !S.state.busy", timeout=30000)
+    page.evaluate("() => cmd('release_motors')")                  # last: the origin is gone after it
+    page.wait_for_function("() => !S.state.bounds_known")
+    page.locator("button[data-fit=machine]").click(force=True)
+    shot("machine-unknown", clip=around([page.locator(s).bounding_box() for s in ("#fitseg", "#rangePop")]))
 
 
 def main():

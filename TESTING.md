@@ -43,7 +43,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | path_stepping | The number field picks a path (Enter; beyond the last means the last), ‹ and › step one path per click and stop at the first, held down they run on and stop when released; Resume from N follows. |
 | large_drawing | Stress test: the engraving with 31'550 paths from tests/ loads and is drawn within 10 s with the busy dialog open meanwhile and closed afterwards, a click on the board picks a path; no plot (the 40× simulator outruns the page). |
 | plot_estimate | The time estimate next to Trace drawing frame equals `idraw_core.estimate` on the same paths and shows it with its parts in the hover text; a measured time factor for the model scales it. |
-| machine_view | Machine zooms out to the travel range; without a known range the button is disabled with the reason as tooltip |
+| machine_view | Machine zooms out to the travel range; without a known range the button is greyed out and a click opens a popover that says to click Home |
 | reload_in_every_step | the page reloaded in each of the four steps draws panel, position and board |
 | view_survives_reload | A reload keeps step 4, zoom 4× with the same viewBox, Machine and the open placement details; a reload during a plot comes back to step 4 with the plot running. |
 | hidden_lines | The checkbox in the Plot step reloads the drawing with lines behind fills split; the setting survives a reload. |

@@ -803,7 +803,8 @@ def check_plot_estimate(page):
 
 
 def check_machine_view(page):
-    """Machine shows the travel range; without a known range (motors released) it is disabled and Sheet is marked."""
+    """Machine shows the travel range; without a known range (motors released) it is greyed out,
+    Sheet is marked and a click says what to do."""
     machine, sheet = page.locator("button[data-fit=machine]"), page.locator("button[data-fit=sheet]")
     width = lambda: float(page.locator("#preview").get_attribute("viewBox").split()[2])
     paper = page.evaluate("() => ({w: S.paper[0], h: S.paper[1], name: S.paper_name, orient: S.orient})")
@@ -815,11 +816,15 @@ def check_machine_view(page):
     expect(machine).to_have_class(re.compile(r"\bon\b"))
     assert width() > small * 1.2, (small, width())
     page.evaluate("() => cmd('release_motors')")                # by hand: nobody knows where the carriage is
-    expect(machine).to_be_disabled()
-    expect(machine).to_have_attribute("title", re.compile("after Connect and Home"))
+    expect(machine).to_have_attribute("aria-disabled", "true")
+    machine.click(force=True)                                   # Playwright waits for aria-disabled, a person does not
+    expect(page.locator("#rangePop")).to_be_visible()
+    expect(page.locator("#rangePop")).to_contain_text("Click Home in step 1 first.")
+    assert page.evaluate("() => !S.state.bounds_known && $('rangePop').getBoundingClientRect().right <= innerWidth")
     expect(sheet).to_have_class(re.compile(r"\bon\b"))
     page.evaluate("() => cmd('home')")
-    expect(machine).to_be_enabled(timeout=15000)
+    expect(machine).to_have_attribute("aria-disabled", "false", timeout=15000)
+    expect(page.locator("#rangePop")).to_be_hidden()            # answered
     wait_idle(page)
     sheet.click()
     page.evaluate("p => cmd('set_paper', p)", paper)

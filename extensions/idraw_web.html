@@ -54,7 +54,7 @@ button,input,select{font:inherit;color:inherit}
 .btn::before{content:"";position:absolute;inset:0;background:currentColor;opacity:0;transition:opacity .12s}
 .btn:hover::before{opacity:.08} .btn:focus-visible::before{opacity:.10} .btn:active::before{opacity:.12}
 .btn:focus-visible{outline:2px solid var(--md-primary);outline-offset:2px}
-.btn:disabled{cursor:default;opacity:.38}
+.btn:disabled{cursor:default;opacity:.38} .btn[aria-disabled=true]{opacity:.5}
 .filled{background:var(--md-primary);color:var(--md-on-primary);box-shadow:none}
 .filled:hover{box-shadow:var(--e1)}
 .outlined{background:var(--md-surface-container-lowest);color:var(--md-primary);border:1px solid var(--md-outline)}
@@ -232,6 +232,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
   <button class="btn danger" id="stop" title="Stop after the current line (Esc)">Stop</button>
 </header>
 <div id="sortPop" class="pop" popover></div>
+<div id="rangePop" class="pop" popover role="status"></div>
 <dialog id="outDlg" class="dialog">
   <h3>Plot outside the sheet?</h3>
   <p id="outText"></p>
@@ -801,10 +802,11 @@ function renderPreview() {
   g += `<g id="pen" class="penmark ${st.z_up === false ? 'down' : 'up'}" transform="translate(${st.x} ${st.y})" stroke-width="${px(1.5)}"><circle r="${px(8)}" fill="none"/><line x1="${-px(14)}" x2="${px(14)}"/><line y1="${-px(14)}" y2="${px(14)}"/></g>`;
   svg.innerHTML = g;
   $('tbpos').innerHTML = icon('sheet', S.tb_corner); $('tbpos').dataset.corner = S.tb_corner;
+  if (st.bounds_known && $('rangePop').matches(':popover-open')) $('rangePop').hidePopover();
   $('fitseg').querySelectorAll('button').forEach(b => {
     const machine = b.dataset.fit === 'machine';
     b.classList.toggle('on', machine === (fitMachine && st.bounds_known));
-    if (machine) { b.disabled = !st.bounds_known; b.title = b.disabled ? 'Shows the travel range, known after Connect and Home' : 'Show the whole travel range'; }
+    if (machine) { b.setAttribute('aria-disabled', !st.bounds_known); b.title = st.bounds_known ? 'Show the whole travel range' : ''; }
   });
   saveView();
 }
@@ -876,7 +878,16 @@ window.addEventListener('resize', () => S && renderPreview());
   sp.onpointerup = () => { sp.onpointermove = null; try { localStorage.boardH = board.offsetHeight; } catch (e) {} };
   sp.ondblclick = () => { set(0); try { delete localStorage.boardH; } catch (e) {} };
 }
-$('fitseg').querySelectorAll('button').forEach(b => b.onclick = () => { fitMachine = b.dataset.fit === 'machine'; renderPreview(); });
+$('fitseg').querySelectorAll('button').forEach(b => b.onclick = () => {
+  const machine = b.dataset.fit === 'machine', p = $('rangePop');
+  if (machine && !S.state.bounds_known) {        // greyed out, but a click or tap says why
+    const r = $('fitseg').getBoundingClientRect();
+    p.innerHTML = `<p>Travel range unknown</p>${S.state.connected ? 'Click Home in step 1 first.' : 'Connect and click Home in step 1 first.'}`;
+    p.style.top = r.bottom + 4 + 'px'; p.style.right = innerWidth - r.right + 'px';
+    return p.showPopover();
+  }
+  fitMachine = machine; renderPreview();
+});
 $('tbpos').onclick = () => cmd('set_title_block', {corner: 'next'});   // the server keeps the cycle, in step with the layer's Plot box
 // restore the view saved by saveView(); Reset clears it with the rest of the storage
 try {
