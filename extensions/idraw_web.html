@@ -28,6 +28,7 @@
   --f-mono:"Roboto Mono",Menlo,Consolas,monospace;
   --f-draft:"Barlow",system-ui,sans-serif; --f-draft-mono:"IBM Plex Mono",Menlo,monospace;
   --side:380px;
+  --check:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3'%3E%3Cpath d='M4 12.5l5.5 5.5L20 7'/%3E%3C/svg%3E");
   --e1:0 1px 2px rgba(0,0,0,.2),0 1px 3px 1px rgba(0,0,0,.1);
   --e3:0 1px 3px rgba(0,0,0,.3),0 4px 8px 3px rgba(0,0,0,.15);
 }
@@ -56,27 +57,26 @@ button,input,select{font:inherit;color:inherit}
 .btn:disabled{cursor:default;opacity:.38}
 .filled{background:var(--md-primary);color:var(--md-on-primary);box-shadow:none}
 .filled:hover{box-shadow:var(--e1)}
-.tonal{background:var(--md-surface-container-lowest);color:var(--md-on-surface);border:1px solid var(--md-outline)}
-.outlined{color:var(--md-primary);border:1px solid var(--md-outline)}
+.outlined{background:var(--md-surface-container-lowest);color:var(--md-primary);border:1px solid var(--md-outline)}
 .text{color:var(--md-primary);padding:0 12px}
 .danger{background:var(--md-error);color:var(--md-on-error)}
-.icon-btn{width:40px;height:40px;padding:0;border-radius:20px;font-size:19px}
-.icon-btn.tonal{background:var(--md-surface-container-lowest);color:var(--md-on-surface);border:1px solid var(--md-outline)}
+.icon-btn{width:40px;height:40px;padding:0;border-radius:20px;font-size:16px}
+.icon{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
 /* a button with a list behind an arrow */
 .combo{display:inline-flex} .combo .btn{border-radius:20px 0 0 20px;padding-right:14px}
 .combo select{width:36px;border:1px solid var(--md-outline);border-left:0;border-radius:0 20px 20px 0;color:transparent;cursor:pointer;appearance:none;-webkit-appearance:none;
-  background:linear-gradient(45deg,transparent 50%,var(--md-primary) 50%) 11px 50%/5px 5px no-repeat,linear-gradient(135deg,var(--md-primary) 50%,transparent 50%) 16px 50%/5px 5px no-repeat}
+  background:linear-gradient(45deg,transparent 50%,var(--md-primary) 50%) 11px 50%/5px 5px no-repeat,linear-gradient(135deg,var(--md-primary) 50%,transparent 50%) 16px 50%/5px 5px no-repeat var(--md-surface-container-lowest)}
 .combo select:hover{background-color:var(--md-surface-container)} .combo select:focus-visible{outline:2px solid var(--md-primary)} .combo select:disabled{opacity:.38;cursor:default}
 .combo option,.combo optgroup{color:var(--md-on-surface)}
 
 /* segmented buttons */
 .seg{display:inline-flex}
-.seg .btn{border:1px solid var(--md-outline);border-radius:0;padding:0 16px;color:var(--md-on-surface);margin-left:-1px}
+.seg .btn{background:var(--md-surface-container-lowest);border:1px solid var(--md-outline);border-radius:0;padding:0 16px;color:var(--md-on-surface);margin-left:-1px}
 .seg .btn:first-child{border-radius:20px 0 0 20px;margin-left:0} .seg .btn:last-child{border-radius:0 20px 20px 0}
 .seg .btn.on{background:var(--md-primary);color:var(--md-on-primary);border-color:var(--md-primary)}
-.seg .btn.on::after{content:"✓";font-size:13px;margin-right:2px;order:-1}
-.seg.small .btn{height:32px;padding:0 12px;font-size:13px}
+.seg .btn.on::after{content:"";width:14px;height:14px;background:currentColor;-webkit-mask:var(--check) center/contain no-repeat;mask:var(--check) center/contain no-repeat;order:-1}
+.seg.small .btn{height:32px;padding:0 12px}
 
 /* text fields (outlined); the label sits in normal flow, not absolute, so multi-column layout cannot misplace it */
 .tf{display:flex;flex-direction:column;min-width:0}
@@ -108,7 +108,7 @@ header{display:flex;align-items:center;gap:16px;padding:0 16px 0 24px;background
   font:500 14px/20px var(--f);letter-spacing:.1px;text-transform:capitalize;color:var(--md-on-surface)}
 .chip.ready{border-color:var(--md-primary)}
 .chip.moving,.chip.plotting{background:var(--md-primary);color:var(--md-on-primary);border-color:transparent}
-.chip.paused{background:var(--md-amber);color:#fff;border-color:transparent}
+.chip.paused{background:var(--md-amber);color:var(--md-on-surface);border-color:transparent}
 .chip.error{background:var(--md-error-container);color:var(--md-on-error-container);border-color:transparent}
 .pen{font:500 14px/20px var(--f)} .pen.down{color:var(--md-error)} .pen.up{color:var(--md-tertiary)}
 
@@ -118,10 +118,10 @@ header{flex:0 0 56px}
 .tabs li{list-style:none;position:relative;flex:1;min-width:0;padding:0 4px;display:flex;align-items:center;justify-content:center;gap:6px;
   cursor:pointer;color:var(--md-on-surface-variant);font:500 14px/20px var(--f);letter-spacing:.1px;user-select:none}
 .tabs li:hover{background:var(--md-surface-container)}
-.tabs li b{font:500 15px/20px var(--f-mono)}
+.tabs li b{font:500 14px/20px var(--f-mono)}
 .tabs li.active{color:var(--md-primary)}
 .tabs li.active::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--md-primary)}
-.tabs li.done b::after{content:" ✓";font-size:11px}
+.tabs li.done b::after{content:"";width:14px;height:14px;background:currentColor;-webkit-mask:var(--check) center/contain no-repeat;mask:var(--check) center/contain no-repeat;width:12px;height:12px;display:inline-block;margin-left:6px;vertical-align:-1px}
 .side{display:flex;flex-direction:column;min-height:0;background:var(--md-surface-container-low);border-left:1px solid var(--md-outline-variant)}
 #fitseg{position:absolute;top:8px;right:8px;z-index:1;padding:4px;background:rgba(0,0,0,.5);border-radius:28px}
 #fitseg .btn:not(.on){background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
@@ -130,11 +130,11 @@ header{flex:0 0 56px}
 #zoomlbl{display:block;text-align:center;font:500 12px/18px var(--f-mono);color:#fff;pointer-events:none}
 .tools{position:absolute;top:8px;left:8px;z-index:1;width:48px;padding:4px;background:rgba(0,0,0,.5);border-radius:28px;text-align:center}
 .board svg.pan{cursor:grab} .board svg.pan:active{cursor:grabbing} .board svg.movable{cursor:move} .board svg.pick{cursor:crosshair}   /* pick: over a path a click would pick */
-details#adj{margin:2px 0 6px} details#adj summary{cursor:pointer;color:var(--md-on-surface-variant);margin-bottom:8px} details#adj .seg .btn{padding:0 12px} .tf.ang{width:96px}
-#resumeAt{display:block;width:100%;margin:0 0 6px}   /* path picker: slider over the full width, then ‹ number › and the two buttons */
+details#adj{margin:4px 0 8px} details#adj summary{cursor:pointer;color:var(--md-on-surface-variant);margin-bottom:8px} details#adj .seg .btn{padding:0 12px} .tf.ang{width:96px}
+#resumeAt{display:block;width:100%;margin:0 0 8px;accent-color:var(--md-primary)}   /* path picker: slider over the full width, then ‹ number › and the two buttons */
 .pickn{width:60px;height:40px;padding:0 6px;text-align:center;border:1px solid var(--md-outline);border-radius:4px;background:var(--md-surface-container-lowest);color:var(--md-on-surface);outline:0}
 .pickn:focus{border:2px solid var(--md-primary);padding:0 5px}
-#tbpos{font-size:20px;background:var(--md-surface-container-lowest);border-color:var(--md-outline)}
+#tbpos{background:var(--md-surface-container-lowest);border-color:var(--md-outline)}
 .split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(440px,520px)}
 .boardwrap{display:flex;flex-direction:column;min-height:0;min-width:0}
 .board{flex:0 0 70%;min-height:120px}
@@ -142,27 +142,26 @@ details#adj{margin:2px 0 6px} details#adj summary{cursor:pointer;color:var(--md-
 .splitter{position:absolute;left:0;right:0;top:0;height:20px;cursor:row-resize;touch-action:none;z-index:1}
 .splitter::after{content:"";position:absolute;left:50%;top:4px;width:32px;height:4px;margin-left:-16px;border-radius:2px;background:var(--md-on-surface-variant);opacity:.4}
 .splitter:hover::after,.splitter:active::after{opacity:1}
-.panel{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 20px 8px}
-.grp{margin-bottom:2px}
-.panel h1{font:400 20px/28px var(--f);letter-spacing:0;margin:0 0 2px}
+.panel{flex:1 1 auto;min-height:0;overflow:auto;padding:8px 20px 4px}
+.panel h1{font:400 20px/28px var(--f);letter-spacing:0;margin:0 0 4px}
 .hdr p{margin:0 0 4px}
-.panel h2{font:500 12px/16px var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--md-on-surface-variant);margin:6px 0 6px}
-.panel p{margin:0 0 10px;color:var(--md-on-surface-variant)}
-.row{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap} .row .row{margin-bottom:0}
+.panel h2{font:500 14px/20px var(--f);letter-spacing:.1px;margin:8px 0 4px}   /* 16 px above with the row before, 4 below */
+.panel p{margin:0 0 8px;color:var(--md-on-surface-variant)}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap} .row .row{margin-bottom:0}
 .card{background:var(--md-surface-container-lowest);border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:var(--e1)}
-.jog{display:grid;grid-template-columns:40px 40px 40px 1fr;grid-template-rows:40px 40px 40px;gap:4px;align-items:center;margin:2px 0 2px}
+.jog{display:grid;grid-template-columns:40px 40px 40px 1fr;grid-template-rows:40px 40px 40px;gap:4px;align-items:center;margin:0}
 .jog .side2{grid-row:1/4;grid-column:4;padding-left:12px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
 .jog .sizes{display:flex;gap:8px;align-items:center;color:var(--md-on-surface-variant)}
 .jog .sizes .btn{height:36px;min-width:48px;padding:0 10px;font-family:var(--f-mono)}
 .seg.plain .btn.on::after{content:none}   /* short values: the fill alone marks the choice */
 .jog .extra{display:flex;flex-wrap:wrap;gap:8px} .jog .extra .btn{padding:0 16px}
 .stepper{display:inline-flex;align-items:flex-end} .stepper .tf{width:72px} .stepper .tf label{margin-left:4px}
-.stepper .tf input{height:40px;padding:8px 4px 0;text-align:center;border-radius:0} .stepper .btn{width:40px;padding:0;border:1px solid var(--md-outline);font-size:18px}
+.stepper .tf input{height:40px;padding:8px 4px 0;text-align:center;border-radius:0} .stepper .btn{width:40px;padding:0;border:1px solid var(--md-outline);background:var(--md-surface-container-lowest)}
 .stepper .btn:first-child{border-radius:20px 0 0 20px;border-right:0} .stepper .btn:last-child{border-radius:0 20px 20px 0;border-left:0}
-.hint{font:400 12px/18px var(--f);letter-spacing:.4px;color:var(--md-on-surface-variant);margin:2px 0 8px}
-.hint kbd{font-family:var(--f-mono);border:1px solid var(--md-outline-variant);border-radius:4px;padding:0 5px;background:var(--md-surface)}
-.layers{width:100%;border-collapse:collapse;margin-bottom:16px}
-.layers td,.layers th{padding:7px 8px;border-bottom:1px solid var(--md-outline-variant);text-align:left}
+.hint{font:400 12px/18px var(--f);letter-spacing:.4px;color:var(--md-on-surface-variant);margin:4px 0 0}
+.hint kbd{font-family:var(--f-mono);border:1px solid var(--md-outline-variant);border-radius:4px;padding:0 4px;background:var(--md-surface)}
+.layers{width:100%;border-collapse:collapse;margin-bottom:8px}
+.layers td,.layers th{padding:8px;border-bottom:1px solid var(--md-outline-variant);text-align:left}
 .layers th{font:500 12px/16px var(--f);letter-spacing:.5px;color:var(--md-on-surface-variant)}
 .layers td{font:400 14px/20px var(--f)}
 .progress{height:4px;border-radius:2px;background:var(--md-surface-container-highest);margin:16px 0 8px;position:relative;overflow:hidden}
@@ -174,7 +173,7 @@ details#adj{margin:2px 0 6px} details#adj summary{cursor:pointer;color:var(--md-
 
 /* board: the drafting sheet stays as it is */
 .board{position:relative;background:var(--mat);overflow:hidden}
-.board svg{width:100%;height:100%;display:block}
+.board>svg{width:100%;height:100%;display:block}
 .stroke{fill:none;stroke:var(--ink-faint);stroke-linecap:round;stroke-linejoin:round}
 .stroke.done{stroke:var(--ink)}
 .stroke.out{stroke:var(--md-amber)}     /* leaves the sheet or the machine travel */
@@ -185,10 +184,10 @@ details#adj{margin:2px 0 6px} details#adj summary{cursor:pointer;color:var(--md-
 
 /* log */
 .console{flex:1 1 auto;min-height:74px;display:flex;flex-direction:column;position:relative;background:var(--md-surface-container-low)}
-.cliRow{display:flex;gap:8px;align-items:center;padding:6px 16px;border-top:1px solid var(--md-outline-variant)} .cliRow .icon-btn{width:32px;height:32px;font-size:15px;flex:0 0 32px}
+.cliRow{display:flex;gap:8px;align-items:center;padding:8px 16px;border-top:1px solid var(--md-outline-variant)} .cliRow .icon-btn{width:32px;height:32px;flex:0 0 32px}
 dialog.dialog{border:0;border-top:4px solid var(--md-primary);max-height:80vh;overflow:auto;width:640px} dialog::backdrop{background:rgba(0,0,0,.32)}
-.ref{border-collapse:collapse;width:100%;font:400 13px/18px var(--f);margin-bottom:8px} .ref td{padding:5px 8px;border-bottom:1px solid var(--md-outline-variant);vertical-align:top;cursor:pointer}
-.ref tr:hover td{background:var(--md-surface-container)} .ref td:first-child{font:500 13px/18px var(--f-mono);white-space:nowrap} .ref th{text-align:left;font:500 12px/16px var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--md-on-surface-variant);padding:8px 8px 4px}
+.ref{border-collapse:collapse;width:100%;font:400 14px/20px var(--f);margin-bottom:8px} .ref td{padding:4px 8px;border-bottom:1px solid var(--md-outline-variant);vertical-align:top;cursor:pointer}
+.ref tr:hover td{background:var(--md-surface-container)} .ref td:first-child{font:500 14px/20px var(--f-mono);white-space:nowrap} .ref th{text-align:left;font:500 12px/16px var(--f);letter-spacing:.1px;color:var(--md-on-surface-variant);padding:8px 8px 4px}
 #cli{flex:1 1 auto;height:32px;margin:0;padding:0 10px;border:1px solid var(--md-outline);border-radius:4px;background:var(--md-surface-container-lowest);font:400 12px/30px var(--f-mono);color:var(--md-on-surface);outline:none}
 #cli:focus{border-color:var(--md-primary);box-shadow:inset 0 0 0 1px var(--md-primary)}
 .log{flex:1 1 auto;min-height:0;margin:0;padding:12px 16px 4px;overflow:auto;font:400 12px/18px var(--f-mono);color:var(--md-on-surface-variant);white-space:pre-wrap;
@@ -250,7 +249,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
 <main class="split">
   <section class="boardwrap">
     <div class="board">
-      <div class="tools"><button class="btn icon-btn outlined" id="tbpos" title="Title block corner">◲</button>
+      <div class="tools"><button class="btn icon-btn outlined" id="tbpos" title="Title block corner"></button>
       <input type="range" id="zoom" min="0" max="8" value="2" title="Zoom; drag the board to pan, double-click to reset"><span id="zoomlbl">1×</span></div>
       <div class="seg small" id="fitseg"><button class="btn on" data-fit="sheet">Sheet</button><button class="btn" data-fit="machine">Machine</button></div>
       <svg id="preview" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -282,6 +281,14 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
 
 <script>
 'use strict';
+// line icons, 24 grid; the title block button adds the corner to the sheet
+const ICONS = {up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left: 'M19 12H5M11 6l-6 6 6 6', right: 'M5 12h14M13 6l6 6-6 6',
+  origin: 'M4 11l8-7 8 7M6 9.5V20h12V9.5', prev: 'M15 6l-6 6 6 6', next: 'M9 6l6 6-6 6', minus: 'M6 12h12', plus: 'M12 6v12M6 12h12',
+  ccw: 'M4 4v5h5M4.6 9A8 8 0 1 1 4 13', cw: 'M20 4v5h-5M19.4 9A8 8 0 1 0 20 13',
+  alignLeft: 'M4 4v16M8 9h12M8 15h7', alignCenter: 'M12 4v16M5 9h14M8 15h8', alignRight: 'M20 4v16M4 9h12M9 15h7',
+  alignTop: 'M4 4h16M9 8v12M15 8v7', alignMiddle: 'M4 12h16M9 5v14M15 8v8', alignBottom: 'M4 20h16M9 4v12M15 9v7',
+  sheet: 'M4 4h16v16H4z', tl: 'M12 4v8H4', tr: 'M12 4v8h8', br: 'M12 20v-8h8', bl: 'M12 20v-8H4'};
+const icon = (...names) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${names.map(n => ICONS[n] || '').join('')}"/></svg>`;
 const STEPS = ['Connect','Paper','Pen','Plot'];
 const UNIT = {mm:1, cm:10, in:25.4};
 const DEC = {mm:1, cm:2, in:2};
@@ -420,13 +427,13 @@ const sel = (id, label, options, current, cls = 'grow', attrs = '') =>
   `<div class="tf ${cls}"><label for="${id}">${label}</label><select id="${id}" ${attrs}>${options.map(o => o.group
     ? `<optgroup label="${o.group}">${o.options.map(x => opt(x, current)).join('')}</optgroup>` : opt(o, current)).join('')}</select></div>`;
 // pen height: − value + as one control, half a millimetre per click
-const penStep = (k, label) => `<div class="stepper"><button class="btn" data-nz="${k},-0.5" title="0.5 mm less" aria-label="${label} 0.5 mm less">−</button>${tf(k, label, S.state.profile[k], {suffix: 'mm'})}<button class="btn" data-nz="${k},0.5" title="0.5 mm more" aria-label="${label} 0.5 mm more">+</button></div>`;
+const penStep = (k, label) => `<div class="stepper"><button class="btn" data-nz="${k},-0.5" title="0.5 mm less" aria-label="${label} 0.5 mm less">${icon('minus')}</button>${tf(k, label, S.state.profile[k], {suffix: 'mm'})}<button class="btn" data-nz="${k},0.5" title="0.5 mm more" aria-label="${label} 0.5 mm more">${icon('plus')}</button></div>`;
 function jogHtml(extra = '') {
   const sizes = JOG[u()].map((v, i) => `<button class="btn ${i === jogIdx ? 'on' : ''}" data-jog="${i}" aria-label="Step ${v} ${u()}">${v}</button>`).join('');
   return `<div class="jog">
-    <span></span><button class="btn icon-btn tonal" data-move="0,-1" aria-label="Move up">↑</button><span></span>
-    <button class="btn icon-btn tonal" data-move="-1,0" aria-label="Move left">←</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' title="Go to origin">⌂</button><button class="btn icon-btn tonal" data-move="1,0" aria-label="Move right">→</button>
-    <span></span><button class="btn icon-btn tonal" data-move="0,1" aria-label="Move down">↓</button><span></span>
+    <span></span><button class="btn icon-btn outlined" data-move="0,-1" aria-label="Move up">${icon('up')}</button><span></span>
+    <button class="btn icon-btn outlined" data-move="-1,0" aria-label="Move left">${icon('left')}</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' title="Go to origin">${icon('origin')}</button><button class="btn icon-btn outlined" data-move="1,0" aria-label="Move right">${icon('right')}</button>
+    <span></span><button class="btn icon-btn outlined" data-move="0,1" aria-label="Move down">${icon('down')}</button><span></span>
     <div class="side2"><div class="sizes"><span class="label-medium">Step</span><div class="seg plain">${sizes}</div><span class="mono">${u()}</span></div>${extra}</div></div>
     <div class="hint"><kbd>←↑↓→</kbd> move · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> step · <kbd>space</kbd> pen · <kbd>⇧↑</kbd><kbd>⇧↓</kbd> height · <kbd>esc</kbd> stop</div>`;
 }
@@ -459,7 +466,7 @@ function renderPanel() {
     h = hdr('Pen', 'Insert the pen. Lower it and adjust in 0.5 mm steps until it sits cleanly on the paper. Raise it and check that it clears the sheet.')
       + grp('Profile', `<div class="row">${sel('prof', 'Profile', Object.keys(S.profiles), S.profile_name)}${tf('profName', 'Save as', S.profile_name, {cls: 'grow', mono: false})}<button class="btn outlined" id="profSave">Save</button></div>`)
       + grp('Heights', `<div class="row" style="gap:20px">${penStep('pen_up', 'Up')}${penStep('pen_down', 'Down')}</div>
-        <div class="row"><button class="btn tonal" data-cmd="pen_up">Up</button><button class="btn tonal" data-cmd="pen_down">Down</button><button class="btn outlined" data-cmd="cycle">Cycle</button><button class="btn outlined" data-cmd="test_stroke">Test stroke</button></div>`)
+        <div class="row"><button class="btn outlined" data-cmd="pen_up">Up</button><button class="btn outlined" data-cmd="pen_down">Down</button><button class="btn outlined" data-cmd="cycle">Cycle</button><button class="btn outlined" data-cmd="test_stroke">Test stroke</button></div>`)
       + grp('Speed and line width', `<div class="row">${tf('feed_draw', 'Drawing', pr.feed_draw, {cls: 'grow', suffix: 'mm/min'})}${tf('feed_travel', 'Travel', pr.feed_travel, {cls: 'grow', suffix: 'mm/min'})}${tf('line_width', 'Line, measured', pr.line_width, {cls: 'grow', suffix: 'mm'})}</div>`)
       + grp('Move carriage', jogHtml(), 'wide');
   } else {
@@ -472,10 +479,10 @@ function renderPanel() {
         ${st.origin_set ? '' : '<div class="msg">Origin not set. Go to step 2, or plot from the current position.</div>'}${outsideMsg()}`)
       + grp('Layers', `<div class="row"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label>${sortHtml()}</div>
         <table class="layers"><tr><th>Plot</th><th>Pause before</th><th>Layer · paths</th></tr>${rows || '<tr><td colspan="3">No layers. Open an SVG with paths.</td></tr>'}</table>`)
-      + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">⌂</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
+      + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">${icon('origin')}</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
         ${p ? `<div class="progress"><i id="pbar" style="width:${pct}%"></i></div><div class="mono body-small" id="ptxt">${progressText()}</div>` : ''}
         ${S.strokes.length && st.status !== 'plotting' && st.status !== 'paused' ? `<input type="range" id="resumeAt" min="0" max="${S.strokes.length - 1}" value="${pickIdx()}" aria-label="Path" title="Click a path on the board or drag the slider">
-        <div class="row"><button class="btn icon-btn outlined" data-step="-1" aria-label="Previous path" title="Previous path; hold to run back">‹</button><input id="pickN" class="pickn mono" inputmode="numeric" value="${pickIdx() + 1}" aria-label="Path number" title="Path 1 to ${S.strokes.length}; Enter picks it"><button class="btn icon-btn outlined" data-step="1" aria-label="Next path" title="Next path; hold to run on">›</button><button class="btn outlined" id="resumeBtn" title="Plot from this path to the end; the paths before count as done">Resume from ${pickIdx() + 1}</button><button class="btn outlined" id="onlyBtn" title="Plot just this path, for a line the pen skipped">Plot this path</button></div>` : ''}
+        <div class="row"><button class="btn icon-btn outlined" data-step="-1" aria-label="Previous path" title="Previous path; hold to run back">${icon('prev')}</button><input id="pickN" class="pickn mono" inputmode="numeric" value="${pickIdx() + 1}" aria-label="Path number" title="Path 1 to ${S.strokes.length}; Enter picks it"><button class="btn icon-btn outlined" data-step="1" aria-label="Next path" title="Next path; hold to run on">${icon('next')}</button><button class="btn outlined" id="resumeBtn" title="Plot from this path to the end; the paths before count as done">Resume from ${pickIdx() + 1}</button><button class="btn outlined" id="onlyBtn" title="Plot just this path, for a line the pen skipped">Plot this path</button></div>` : ''}
         ${st.status === 'plotting' ? `<div class="row"><button class="btn outlined" id="pauseBtn" data-cmd="pause" title="Lift the pen after the current path and wait" ${st.pausing ? 'disabled' : ''}>${st.pausing ? 'Pausing after this path' : 'Pause'}</button></div>` : ''}`);
   }
   if ($('sortPop').matches(':popover-open')) $('sortPop').hidePopover();   // its button is replaced
@@ -487,14 +494,14 @@ function renderPanel() {
 // position, scale, rotation and alignment of the drawing on the sheet; folded so the Plot step fits without scrolling
 function adjustHtml() {
   const c = S.content, t = S.tf, dis = c ? '' : 'disabled';
-  const al = [['left', '', 'Align left', '⇤'], ['center', '', 'Center horizontally', '↔'], ['right', '', 'Align right', '⇥'],
-              ['', 'top', 'Align top', '⤒'], ['', 'middle', 'Center vertically', '↕'], ['', 'bottom', 'Align bottom', '⤓']]
-    .map(([h, v, l, i]) => `<button class="btn" data-al="${h},${v}" title="${l}" aria-label="${l}" ${dis}>${i}</button>`).join('');
+  const al = [['left', '', 'Align left', 'alignLeft'], ['center', '', 'Center horizontally', 'alignCenter'], ['right', '', 'Align right', 'alignRight'],
+              ['', 'top', 'Align top', 'alignTop'], ['', 'middle', 'Center vertically', 'alignMiddle'], ['', 'bottom', 'Align bottom', 'alignBottom']]
+    .map(([h, v, l, i]) => `<button class="btn" data-al="${h},${v}" title="${l}" aria-label="${l}" ${dis}>${icon(i)}</button>`).join('');
   return `<details id="adj" ${adjOpen ? 'open' : ''}><summary>Position, scale, rotation</summary>
     <div class="row">${tf('plX', 'X', c ? toU(c[0]) : '', {suffix: u(), attrs: dis})}${tf('plY', 'Y', c ? toU(c[1]) : '', {suffix: u(), attrs: dis})}${tf('plS', 'Scale', +(t.scale * 100).toFixed(2), {suffix: '%', attrs: dis})}</div>
     <div class="row"><div class="seg">${al}</div><div class="seg">${[['sheet', 'Sheet'], ['margin', 'Margin']].map(([v, l]) => `<button class="btn ${alignRef === v ? 'on' : ''}" data-ref="${v}">${l}</button>`).join('')}</div></div>
     <div class="row">${tf('plM', 'Margin', toU(alignMargin), {suffix: u()})}${c ? `<span class="mono body-small" style="color:var(--md-on-surface-variant)">${toU(c[2] - c[0])} × ${toU(c[3] - c[1])} ${u()}</span>` : ''}</div>
-    <div class="row">${tf('plR', 'Angle', t.rot, {suffix: '°', attrs: dis, cls: 'ang'})}<button class="btn icon-btn outlined" data-rot="-1" title="Rotate ${rotStep}° left" aria-label="Rotate ${rotStep} degrees left" ${dis}>↺</button><button class="btn icon-btn outlined" data-rot="1" title="Rotate ${rotStep}° right" aria-label="Rotate ${rotStep} degrees right" ${dis}>↻</button>
+    <div class="row">${tf('plR', 'Angle', t.rot, {suffix: '°', attrs: dis, cls: 'ang'})}<button class="btn icon-btn outlined" data-rot="-1" title="Rotate ${rotStep}° left" aria-label="Rotate ${rotStep} degrees left" ${dis}>${icon('ccw')}</button><button class="btn icon-btn outlined" data-rot="1" title="Rotate ${rotStep}° right" aria-label="Rotate ${rotStep} degrees right" ${dis}>${icon('cw')}</button>
     <div class="seg">${[15, 90].map(v => `<button class="btn ${rotStep === v ? 'on' : ''}" data-rstep="${v}">${v}°</button>`).join('')}</div></div>
     <p>While this is open, drag the drawing on the board to move it.</p></details>`;
 }
@@ -545,7 +552,7 @@ function outsideMsg() {
   const n = S.strokes.length;
   let t = S.beyond ? `${S.beyond} of ${n} paths exceed the machine travel; the firmware stops at its limit. ` : '';
   if (S.outside) t += `${S.outside} of ${n} paths leave the sheet (amber on the board). `;
-  return `<div class="msg" style="color:var(--md-amber)">${t}Change the sheet in step 2 or the placement, move the origin, or plot anyway.</div>`;
+  return `<div class="msg">${t}Change the sheet in step 2 or the placement, move the origin, or plot anyway.</div>`;
 }
 function wireResume() {
   const hb = $('hiding'); if (hb) hb.onchange = () => cmd('set_hiding', {on: hb.checked});
@@ -631,9 +638,9 @@ function pushProfileFields() { const a = {}; ['pen_up', 'pen_down', 'feed_draw',
 function renderPosBox() {
   const box = $('posBox'); if (!box) return;
   const m = S.pos_mode;
-  if (m === 'corner') box.innerHTML = `<h2>Origin</h2><div class="row"><button class="btn filled" data-cmd="home">Origin = home</button><button class="btn tonal" data-cmd="frame" data-args='{"kind":"paper"}'>Trace frame</button></div>`;
-  else if (m === 'jog') box.innerHTML = `<h2>Move to the corner</h2>` + jogHtml(`<div class="extra"><button class="btn filled" data-cmd="set_origin">Set origin here</button><button class="btn tonal" data-cmd="frame" data-args='{"kind":"paper"}'>Trace frame</button></div>`);
-  else box.innerHTML = `<h2>By hand</h2><div class="row"><button class="btn tonal" data-cmd="release_motors">Release motors</button><button class="btn tonal" data-cmd="lock_motors">Lock motors</button><button class="btn filled" data-cmd="origin_by_hand">Set origin here</button><button class="btn tonal" data-cmd="frame" data-args='{"kind":"paper"}'>Trace frame</button></div>
+  if (m === 'corner') box.innerHTML = `<h2>Origin</h2><div class="row"><button class="btn filled" data-cmd="home">Origin = home</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"paper"}'>Trace frame</button></div>`;
+  else if (m === 'jog') box.innerHTML = `<h2>Move to the corner</h2>` + jogHtml(`<div class="extra"><button class="btn filled" data-cmd="set_origin">Set origin here</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"paper"}'>Trace frame</button></div>`);
+  else box.innerHTML = `<h2>By hand</h2><div class="row"><button class="btn outlined" data-cmd="release_motors">Release motors</button><button class="btn outlined" data-cmd="lock_motors">Lock motors</button><button class="btn filled" data-cmd="origin_by_hand">Set origin here</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"paper"}'>Trace frame</button></div>
     <p>Release, push the carriage with the pen tip onto the paper corner, then set the origin. The travel range is unknown afterwards; the machine frame is hidden.</p>`;
   wirePanel.wireCmds(box);
 }
@@ -753,7 +760,6 @@ $('resetCancel').onclick = () => $('resetDlg').close();
 $('resetGo').onclick = async () => { keepView = false; await cmd('reset'); try { localStorage.clear(); } catch (e) {} location.reload(); };
 // title block corner cycles tl > tr > br > bl; the icon shows the current corner
 // title block corner: server setting, cycles br > bl > tl > tr > off; the icon shows the current state
-const TB_ICONS = {tl: '◰', tr: '◳', br: '◲', bl: '◱', off: '▢'};
 let pxPerMm = 3;
 const ZOOM = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];   // slider snaps to these factors relative to the fitted view
 let zoomIdx = 2, panX = 0, panY = 0;                // pan in mm
@@ -794,7 +800,7 @@ function renderPreview() {
   g += `<g id="pen" class="penmark ${st.z_up === false ? 'down' : 'up'}" transform="translate(${st.x} ${st.y})" stroke-width="${px(1.5)}"><circle r="${px(8)}" fill="none"/><line x1="${-px(14)}" x2="${px(14)}"/><line y1="${-px(14)}" y2="${px(14)}"/></g>`;
   svg.innerHTML = g;
   $('fitseg').hidden = !st.bounds_known;
-  $('tbpos').textContent = TB_ICONS[S.tb_corner] || '▢';
+  $('tbpos').innerHTML = icon('sheet', S.tb_corner); $('tbpos').dataset.corner = S.tb_corner;
   $('fitseg').querySelectorAll('button').forEach(b => b.classList.toggle('on', (b.dataset.fit === 'machine') === fitMachine));
   saveView();
 }

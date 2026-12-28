@@ -110,9 +110,6 @@ components:
     height: 40px
     rounded: "{rounded.full}"
     padding: "0 {spacing.xl}"
-  button-tonal:
-    backgroundColor: "{colors.secondary-container}"
-    textColor: "{colors.on-secondary-container}"
   button-outlined:
     borderColor: "{colors.outline}"
     textColor: "{colors.primary}"
@@ -163,13 +160,13 @@ The page has one job: get a drawing onto paper correctly, then watch it plot. Th
 
 The palette is the drafting palette, mapped onto M3 colour roles rather than generated from a seed: primary is ink black, so the one filled button per step, the active tab indicator, selected segments and the progress bar are black on the light neutral panel. Controls are white with a light outline. Surface containers are neutral greys (`#ECEDE8`, `#E2E4DD`), the dialog is white.
 
-Three signal colours with one meaning each: error red for pen down and Stop, blue (tertiary) for pen up, amber for paused, notices and the origin. Green is never a status; the mat is green. Single light scheme by choice; the sheet is physical and does not change with the system theme.
+Three signal colours with one meaning each: error red for pen down and Stop, blue (tertiary) for pen up, amber for paused, notices and the origin. Amber is an edge or a fill, never text: on white it only reaches about 3:1, so the words stand in ink. Sliders are ink like the other controls, not the browser's blue. Green is never a status; the mat is green. Single light scheme by choice; the sheet is physical and does not change with the system theme.
 
 Board colours stay outside the roles: pending strokes in `ink-faint`, strokes that leave the sheet or the machine travel in amber, plotted strokes in `ink`, the path picked for Resume or Plot this path in `ink` at twice the line width (at least 4 screen px; over a pickable path the pointer is a crosshair), pen cross red when down and blue when up. Manual moves (jog, console) leave a dashed trace in the same two colours; during a plot the pen-up travel between paths leaves a dotted blue trace, the strokes themselves show the pen-down part. The trace clears on home and at the start of a plot.
 
 ## Typography
 
-Roboto in the M3 type scale for the chrome: headline-medium for the step title, title-large for the app name, label-medium uppercase for section labels (muted), body-medium for guidance, label-large in every button. Roboto Mono for every number the machine will receive: coordinates in the app bar, tab numbers, jog step sizes, numeric text fields, the log. On the board the drafting faces remain (Barlow and IBM Plex Mono in millimetre sizes) because the board is a drawing, not a UI.
+Roboto in the M3 type scale for the chrome: headline-medium for the step title, title-large for the app name, title-small in sentence case for section labels, never uppercase, body-medium for guidance, label-large in every button. Roboto Mono for every number the machine will receive: coordinates in the app bar, tab numbers, jog step sizes, numeric text fields, the log. On the board the drafting faces remain (Barlow and IBM Plex Mono in millimetre sizes) because the board is a drawing, not a UI.
 
 ## Layout
 
@@ -188,8 +185,10 @@ Used in code, comments and conversation.
 
 ### Arrangement
 
+Spacing is on a 4 px grid (2 px inside small controls). Between groups 16 px, between a section label and its controls 4 px, between rows 8 px; every step still fits the panel at 1280 × 690 without scrolling.
 
-Top app bar 56 px with the name on the left and, on the right, the status chip, the position readout, the unit list behind it (mm, cm, in) and the pen state. Below it the height is split: the board on the left takes all remaining width (70 % of the column, the log below it takes the rest), the side column on the right is 440 to 520 px wide. The side column is one unit: the four step tabs at its top and the step panel with the step's groups stacked. The Sheet/Machine view toggle floats in the board's top-right corner; a translucent dark strip in the top-left holds the board tools: a corner button (◲ ◱ ◰ ◳ ▢) cycles the title block through the four sheet corners and off; the choice is a server setting. The title block is plotted: it is a virtual last layer "Title block" in the Plot step, drawn in the single-stroke Hershey Sans font at a fixed 72 × 21 mm, so board and paper show the same thing. Its row stays in the layer table when it is off; the Plot checkbox is the same switch as the corner button (empty when off). The button cycles bottom right, bottom left, top left, top right, off; turning it on again with either control goes where the button would go next, i.e. back to the corner the box turned it off in. Below it a vertical zoom slider snaps to 0.5× to 8× of the fitted view; above 1× the board can be dragged to pan, a double-click resets zoom and pan. With a 1280 px window the board is about 760 px wide, close to the aspect of a landscape sheet, so the sheet fills it. Every step fits the panel without scrolling at 1280 × 690 CSS px.
+
+Top app bar 56 px with the name on the left and, on the right, the status chip, the position readout, the unit list behind it (mm, cm, in) and the pen state. Below it the height is split: the board on the left takes all remaining width (70 % of the column, the log below it takes the rest), the side column on the right is 440 to 520 px wide. The side column is one unit: the four step tabs at its top and the step panel with the step's groups stacked. The Sheet/Machine view toggle floats in the board's top-right corner; a translucent dark strip in the top-left holds the board tools: a corner button (a sheet with the corner marked, empty when off) cycles the title block through the four sheet corners and off; the choice is a server setting. The title block is plotted: it is a virtual last layer "Title block" in the Plot step, drawn in the single-stroke Hershey Sans font at a fixed 72 × 21 mm, so board and paper show the same thing. Its row stays in the layer table when it is off; the Plot checkbox is the same switch as the corner button (empty when off). The button cycles bottom right, bottom left, top left, top right, off; turning it on again with either control goes where the button would go next, i.e. back to the corner the box turned it off in. Below it a vertical zoom slider snaps to 0.5× to 8× of the fitted view; above 1× the board can be dragged to pan, a double-click resets zoom and pan. With a 1280 px window the board is about 760 px wide, close to the aspect of a landscape sheet, so the sheet fills it. Every step fits the panel without scrolling at 1280 × 690 CSS px.
 
 The board's view fits the sheet by default (rulers and a thin mat margin around it); the Machine toggle zooms out to the whole travel range. All board labels (rulers, title block, machine label, pen cross) are sized in screen pixels and converted to millimetres at render time, so they stay legible at every zoom.
 
@@ -209,7 +208,7 @@ App bar: name, status chip whose container follows the state (ink outline when r
 
 Primary tabs: four, numbered, active one in primary with a 3 px indicator; a tick after the number when the step's physical result is verified.
 
-Text fields: outlined, 56 px, label floating in the outline, unit as a suffix; selects share the same outline. Buttons: filled (ink) for the one main action of a step, white outlined for everything else, text for dialog actions, error for Stop, which exists once, in the app bar. Icon buttons for jogging.
+Text fields: outlined, 56 px, label floating in the outline, unit as a suffix; selects share the same outline. Buttons: filled (ink) for the one main action of a step, white with a light outline for everything else, text for dialog actions, error for Stop, which exists once, in the app bar. Icon buttons for jogging and stepping. Icons are line drawings from one set in the page (`ICONS`, 24 grid, drawn at 18 px with 1.5 px strokes, in the text colour), never characters or emoji.
 
 Segmented buttons: placement with the M3 check mark; the jog step without it, short numbers in one flat row with the unit once behind. Steppers (− value +) for the pen heights, one control per value. A setting that is rarely changed gets a list, one that changes often stays one click. Checkboxes and radios use the platform control tinted with primary.
 

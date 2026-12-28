@@ -118,9 +118,9 @@ Sort paths shortens the way with the pen up: from the end of each path the pen g
 
 <img src="docs/ui/sort-result.png" alt="Sort paths off, beside it can save 21.0 m; the popover below it: Travel with the pen up, as in the file 21.5 m, sorted 0.5 m, would save about 3 min" width="456">
 
-Start plot starts. If paths leave the sheet or the machine travel, they are amber on the board, the step says how many, and Start plot asks before plotting anyway. Stop (or Esc) stops after the current line and raises the pen. ⌂ moves the head to the origin. Trace drawing frame moves around the drawing with the pen up.
+Start plot starts. If paths leave the sheet or the machine travel, they are amber on the board, the step says how many, and Start plot asks before plotting anyway. Stop (or Esc) stops after the current line and raises the pen. The house button moves the head to the origin. Trace drawing frame moves around the drawing with the pen up.
 
-<img src="docs/ui/run.png" alt="Run row: Start plot, the origin button ⌂, Trace drawing frame and the estimate of about 2 minutes" width="479">
+<img src="docs/ui/run.png" alt="Run row: Start plot, the house button for the origin, Trace drawing frame and the estimate of about 2 minutes" width="479">
 
 While the plot runs, a Pause button stands below the progress. The pen finishes the current path, lifts and waits, for example to clean the pen or to straighten the sheet. A dialog then offers Continue and Stop. A long path takes its time, and the button reads "Pausing after this path" until it is done. Stop is the faster way to halt: it takes effect after the current line. Resume from N then goes on with the interrupted path, from its start.
 
@@ -140,7 +140,7 @@ Next to the buttons, ≈ shows how long the plot will take: the drawn length at 
 
 Once a plot has run, a bar under the buttons shows the path number, the share of the drawn length that is done, and the estimated time left. Travel moves are not counted, so both run a little ahead on drawings with many long jumps.
 
-Below them you pick a path: drag the slider across the full width, click a path on the board (the pointer turns into a crosshair over a path; with a finger, within about 20 px of the line), type its number in the field and press Enter, or step with ‹ and ›. One click on an arrow moves one path; hold it and it runs on, about 20 paths a second. The picked path is drawn thick, the paths before it count as done. "Resume from N" next to the field plots from there to the end, for example after a stop or when the pen ran dry. "Plot this path" plots just that one path and leaves out the layer pauses, for example to redraw a line the pen skipped; the head stays at the end of the path instead of going back to the origin. ⌂ next to Stop sends it to the origin. After a stop the picker stands on the path where the plot stopped.
+Below them you pick a path: drag the slider across the full width, click a path on the board (the pointer turns into a crosshair over a path; with a finger, within about 20 px of the line), type its number in the field and press Enter, or step with the arrows beside it. One click on an arrow moves one path; hold it and it runs on, about 20 paths a second. The picked path is drawn thick, the paths before it count as done. "Resume from N" next to the field plots from there to the end, for example after a stop or when the pen ran dry. "Plot this path" plots just that one path and leaves out the layer pauses, for example to redraw a line the pen skipped; the head stays at the end of the path instead of going back to the origin. The house button next to Start plot sends it to the origin. After a stop the picker stands on the path where the plot stopped.
 
 <img src="docs/ui/path-number-tooltip.png" alt="Path picker after a stop: slider, arrows around the path number 56, Resume from path 56, Plot only, and the hover text Path 1 to 185; Enter picks it" width="489">
 
@@ -232,7 +232,7 @@ An engraving after Dorothea Lange's photograph Migrant Mother (1936), made by th
 
 Sheet fits the sheet into the view, Machine shows the whole travel range. The zoom slider on the left goes from 0.5× to 8×; drag on the board to pan, double-click to go back to the fitted view. The rulers follow the unit.
 
-<img src="docs/ui/board-tools.png" alt="Board tools: the corner button for the title block above the vertical zoom slider at 1x" width="48"> &nbsp; <img src="docs/ui/sheet-machine.png" alt="Sheet and Machine toggle with Sheet selected" width="165">
+<img src="docs/ui/board-tools.png" alt="Board tools: the corner button for the title block above the vertical zoom slider at 1x" width="48"> &nbsp; <img src="docs/ui/sheet-machine.png" alt="Sheet and Machine toggle with Sheet selected" width="172">
 
 Plotted paths turn dark, travel moves are dotted. Moves made by hand (jog, console) leave a dashed trace; a plot clears it.
 

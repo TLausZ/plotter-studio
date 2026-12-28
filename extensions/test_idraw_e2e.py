@@ -219,32 +219,32 @@ def check_title_block_corner(page):
     btn = page.locator("#tbpos")
     tb_layer = page.locator("#panel tr", has_text="Title block")
     corner = lambda: tb_corner(page)
-    expect(btn).to_have_text("◲")
+    expect(btn).to_have_attribute("data-corner", "br")
     assert corner() == "br"
     tab(page, 3)
     expect(tb_layer).to_have_count(1)
-    for icon, want in [("◱", "bl"), ("◰", "tl"), ("◳", "tr")]:
+    for want in ("bl", "tl", "tr"):
         btn.click()
-        expect(btn).to_have_text(icon)
+        expect(btn).to_have_attribute("data-corner", want)
         assert corner() == want, (want, corner())
     box = tb_layer.locator("input[data-k=enabled]")
     btn.click()                                            # off: the row stays, its Plot box empty, no strokes
-    expect(btn).to_have_text("▢")
+    expect(btn).to_have_attribute("data-corner", "off")
     expect(tb_layer).to_have_count(1)
     expect(box).not_to_be_checked()
     expect(box).to_be_enabled()
     expect(page.locator("#strokes path.tb")).to_have_count(0)
     assert page.evaluate("() => S.tb_corner") == "off"
     page.reload()
-    expect(btn).to_have_text("▢")                          # remembered on the server
+    expect(btn).to_have_attribute("data-corner", "off")                          # remembered on the server
     box.check()                                            # off came from the button after tr: on again continues the cycle
-    expect(btn).to_have_text("◲")
+    expect(btn).to_have_attribute("data-corner", "br")
     assert corner() == "br"
     box.uncheck()                                          # and off again, like the corner button
-    expect(btn).to_have_text("▢")
+    expect(btn).to_have_attribute("data-corner", "off")
     page.wait_for_function("() => !S.strokes.some(s => s.layer === S.layers.length - 1)")   # neither plotted nor drawn
     btn.click()
-    expect(btn).to_have_text("◲")
+    expect(btn).to_have_attribute("data-corner", "br")
     expect(box).to_be_checked()
 
 
@@ -253,9 +253,8 @@ def check_title_block_switches(page):
     so the title block never jumps (it went to bottom right after the box had turned it off in another corner)."""
     page.evaluate("() => cmd('set_title_block', {corner: 'br'})")
     btn, box = page.locator("#tbpos"), page.locator("#panel tr", has_text="Title block").locator("input[data-k=enabled]")
-    expect(btn).to_have_text("◲")
+    expect(btn).to_have_attribute("data-corner", "br")
     tab(page, 3)
-    icons = {"br": "◲", "bl": "◱", "tl": "◰", "tr": "◳", "off": "▢"}
     steps = [("button", "bl"), ("button", "tl"), ("untick", "off"), ("button", "tl"),   # back where the box left it
              ("untick", "off"), ("tick", "tl"), ("button", "tr"), ("button", "off"),
              ("tick", "br"), ("button", "bl")]                                            # off by the button: the cycle goes on
@@ -267,7 +266,7 @@ def check_title_block_switches(page):
             box.check()
         else:
             box.uncheck()
-        expect(btn).to_have_text(icons[want])
+        expect(btn).to_have_attribute("data-corner", want)
         if want == "off":
             expect(box).not_to_be_checked()
             expect(page.locator("#strokes path.tb")).to_have_count(0)
@@ -287,6 +286,7 @@ def check_paper_fields_and_orientation(page):
     expect(page.locator("#preview rect[fill='var(--paper)']").first).to_have_attribute("height", "210")
     select_cmd(page, "#fmt", "Custom")
     wait_paper(page, "Custom", 148, 210)   # panel re-rendered, starts from the size before
+    assert page.evaluate("() => $('panel').scrollHeight <= $('panel').clientHeight")   # still no scrolling with the extra row
     expect(page.locator("#pw")).to_have_value("148.0")
     page.fill("#pw", "300")
     page.fill("#ph", "200")
@@ -485,7 +485,7 @@ def check_reset_button(page):
     wait_paper(page, "A3", 420, 297)                     # paper stays
     assert page.evaluate("() => S.placement") == "1:1"
     expect(page.locator("#zoomlbl")).to_have_text("1×")
-    expect(page.locator("#tbpos")).to_have_text("◲")
+    expect(page.locator("#tbpos")).to_have_attribute("data-corner", "br")
     expect(page.locator("#status")).to_have_text("ready")   # connection stays
     tab(page, 3)
     for box in page.locator("#panel input[data-k=enabled]").all():
@@ -714,7 +714,7 @@ def check_path_picker(page):
     expect(page.locator("#strokes path.sel")).to_have_count(0)
     expect(page.locator("#pickN")).to_have_value("7")
     assert page.evaluate("() => Math.hypot(S.state.x, S.state.y)") > 1   # stays at the end of the path
-    click_cmd(page, "#panel button[aria-label='Go to origin']")  # ⌂ after Start plot goes to the origin
+    click_cmd(page, "#panel button[aria-label='Go to origin']")  # the house after Start plot goes to the origin
     wait_idle(page)
     assert page.evaluate("() => Math.hypot(S.state.x, S.state.y)") < 1e-6
 
