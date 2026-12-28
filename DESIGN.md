@@ -212,7 +212,7 @@ Text fields: outlined, 56 px, label floating in the outline, unit as a suffix; s
 
 Segmented buttons: unit switch, jog step, placement. Checkboxes and radios use the platform control tinted with primary.
 
-Dialog: pause (before a layer, or "Plot paused"), headline, body, text Stop and filled Continue. While plotting, an outlined Pause button takes the place of the path picker in the Run group; it reads "Pausing after this path" and is disabled until the pen is up. The busy dialog is narrower and has no actions; its spinner is "spinner-multiple-2" from magecdn.com/tools/svg-loaders (MIT), five rings in primary, 64 px.
+Dialog: pause (before a layer, or "Plot paused"), headline, body, text Stop and filled Continue. While plotting, an outlined Pause button takes the place of the path picker in the Run group; it reads "Pausing after this path" and is disabled until the pen is up. Controls that change the drawing are disabled while a plot runs or waits (tooltip "Locked while plotting"). The busy dialog is narrower and has no actions; its spinner is "spinner-multiple-2" from magecdn.com/tools/svg-loaders (MIT), five rings in primary, 64 px.
 
 Linear progress: 4 px track in surface-container-highest, primary indicator, with a monospace readout below.
 

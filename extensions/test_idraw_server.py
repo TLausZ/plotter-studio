@@ -86,8 +86,23 @@ def open_svg():
     i = s["progress"]["i"]
     time.sleep(0.5)
     assert snap()["progress"]["i"] == i                      # it really waits
+    assert cmd("set_title_block", corner="br") != {"ok": True}
+    for c in idraw_server.PLOT_LOCKED:                       # the drawing is locked, paused or not
+        assert "Not while plotting" in cmd(c).get("error", ""), c
+    assert cmd("set_unit", unit="cm") == {"ok": True} and cmd("load_profile", name="Default") == {"ok": True}
+    assert snap()["strokes"] == s["strokes"]
     assert cmd("stop") == {"ok": True}
     assert wait_idle(base)["status"] == "ready" and snap()["progress"]["i"] == i
+    assert cmd("set_unit", unit="mm") == {"ok": True} and cmd("rotate", step=90) == {"ok": True}   # free again
+    cmd("set_title_block", corner="br")                      # the title block keeps its strokes during a plot
+    assert cmd("plot") == {"ok": True}
+    while snap()["state"]["status"] != "plotting":
+        time.sleep(0.01)
+    before = snap()["strokes"]
+    assert cmd("set_unit", unit="in") == {"ok": True} and snap()["strokes"] == before
+    cmd("stop")
+    wait_idle(base)
+    assert snap()["strokes"] != before
     httpd.shutdown()
 
 

@@ -340,6 +340,7 @@ function connectEvents() {
     requestAnimationFrame(() => setTimeout(() => { try { onSnapshot(e.data); } finally { busyOff(); } }, 0));
   });
   es.addEventListener('state', e => { if (!S) return; const prev = S.state; S.state = JSON.parse(e.data); addTrace(prev, S.state); renderPause(); renderReadout(); renderPen(); if (step === 2) syncPenFields();
+    if (step !== 4 && step !== 2 && running(prev) !== running(S.state)) renderPanel();   // lock and unlock; step 3 Pen has nothing locked
     if (step === 4 && ((prev.status === 'plotting') !== (S.state.status === 'plotting') || prev.pausing !== S.state.pausing)) renderPanel(); });   // the Run group differs while plotting (Pause or the path picker)
   es.addEventListener('log', e => logLine(JSON.parse(e.data)));
   es.addEventListener('progress', e => { const p = JSON.parse(e.data); done = p.i; S.progress = p; renderProgress(); markDone(); });
@@ -374,8 +375,16 @@ function renderSteps() {
     `<li class="${i === step ? 'active' : ''} ${doneFlags[i] ? 'done' : ''}" data-i="${i}"><b>${i + 1}</b>${n}</li>`).join('');
   $('steps').querySelectorAll('li').forEach(li => li.onclick = () => showStep(+li.dataset.i));
 }
+// what changes the drawing is locked while a plot runs or waits, as PLOT_LOCKED in idraw_server.py
+const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#testFile,#fmt,#orient,#pw,#ph,#paperApply,#model';
+const running = st => st.status === 'plotting' || st.status === 'paused';
+const LOCK_HINT = 'Locked while plotting';
 function renderReadout() {
   const st = S.state;
+  for (const id of ['openBtn', 'resetBtn', 'tbpos']) {
+    const b = $(id); b.dataset.title ??= b.title;
+    b.disabled = running(st); b.title = b.disabled ? LOCK_HINT : b.dataset.title;
+  }
   const s = $('status'); s.textContent = st.status; s.className = 'chip ' + st.status;
   $('pos').textContent = 'X ' + toU(st.x) + '  Y ' + toU(st.y) + ' ' + u();
   const pen = $('penlbl');
@@ -456,6 +465,7 @@ function renderPanel() {
         ${st.status === 'plotting' ? `<div class="row"><button class="btn outlined" id="pauseBtn" data-cmd="pause" title="Lift the pen after the current path and wait" ${st.pausing ? 'disabled' : ''}>${st.pausing ? 'Pausing after this path' : 'Pause'}</button></div>` : ''}`);
   }
   $('panel').innerHTML = h;
+  if (running(st)) $('panel').querySelectorAll(LOCKED).forEach(e => { e.disabled = true; e.title = LOCK_HINT; });   // the next render frees them
   wirePanel();
   wireResume();
 }

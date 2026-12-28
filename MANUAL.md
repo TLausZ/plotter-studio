@@ -130,6 +130,8 @@ While the plot runs, a Pause button stands below the progress. The pen finishes 
 
 <img src="docs/ui/pause.png" alt="Pause button" width="82">
 
+Until the plot has ended, everything that changes the drawing is locked: placement, layers, paper, test drawing, model, Open SVG, Reset and the title block's corner button. Pen heights, feed rates, the pen profile and the unit stay free, so you can load another profile when you change the pen; the title block keeps the values it had at the start.
+
 The notice in the step and the question of Start plot when paths leave the sheet:
 
 <img src="docs/ui/outside-notice.png" alt="Amber notice: 6 of 165 paths leave the sheet (amber on the board). Move the origin, change the placement, or plot anyway." width="479">

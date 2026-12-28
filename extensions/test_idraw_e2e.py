@@ -347,6 +347,30 @@ def check_pause_button(page):
     page.wait_for_function("() => S.layers[1].pause")
 
 
+def check_locked_while_plotting(page):
+    """What changes the drawing is disabled while a plot runs or waits, in every step, and free afterwards."""
+    tab(page, 4)
+    ids = {4: ["#hiding", "#sorting", "button[data-pl=fit]", "#panel input[data-k=enabled] >> nth=0"],
+           3: ["#testFile"], 1: ["#fmt", "#orient", "#pw", "#paperApply"], 0: ["#model"]}
+    header = ["#openBtn", "#resetBtn", "#tbpos"]
+    click_cmd(page, "button[data-cmd=plot]")
+    expect(page.locator("#overlay")).to_have_class(re.compile("show"), timeout=60000)   # waits before layer 2
+    for i, sels in ids.items():
+        page.evaluate("i => showStep(i)", i)                  # the dialog covers the tabs
+        for s in sels + header:
+            expect(page.locator(s)).to_be_disabled()
+    expect(page.locator("#openBtn")).to_have_attribute("title", "Locked while plotting")
+    page.click("#pauseStop")                                  # ends while step 1 is open: unlocks there too
+    for s in ids[0] + header:
+        expect(page.locator(s)).to_be_enabled(timeout=30000)
+    expect(page.locator("#openBtn")).to_have_attribute("title", re.compile("^Open a drawing"))
+    wait_idle(page)
+    for i, sels in ids.items():
+        tab(page, i)
+        for s in sels:
+            expect(page.locator(s)).to_be_enabled()
+
+
 def check_reset_button(page):
     page.click("#units button[data-unit=cm]")
     page.locator("#zoom").fill("6")
@@ -808,7 +832,7 @@ def check_drag_drawing(page):
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_units,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
-          check_plot_with_pause, check_pause_button, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
+          check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
 

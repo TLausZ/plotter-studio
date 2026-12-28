@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: what changes the drawing is locked while a plot runs or is paused.
 - 28 Dec 2026: Pause button while plotting, takes effect after the current path; a Stop right before a pause no longer gets lost; the time left no longer counts pauses.
 - 28 Dec 2026: Sort paths in the Plot step, off by default; Open SVG in the app bar and a start file, the Inkscape extension is gone.
 - 2 Oct 2026: MANUAL.md shows a crop of every small control and dialog it describes (docs/ui/, made by docs/make_screenshots.py); command reference escapes all columns.

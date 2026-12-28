@@ -24,6 +24,7 @@ open_svg(name, data: the file in base64; replaces the document, a file that cann
     plot takes an optional "start" (stroke index) to resume or replot from that path, and an
     optional "end" (stroke index to stop before; start + 1 plots only that path, without layer pauses).
     set_sorting(on): paths within each layer in the order with less pen-up travel, or as in the document.
+    Commands that change the drawing are refused while a plot runs or is paused (PLOT_LOCKED).
     set_hiding(on): hidden-line removal, lines behind filled shapes are dropped on load.
     Free placement (switches the placement to "custom"): set_transform(x, y: top-left of the drawing
     in mm; scale: factor, kept about the drawing's centre; rot: angle in degrees, rounded to 15),
@@ -55,6 +56,10 @@ import idraw_core as core
 HERE = os.path.dirname(os.path.abspath(__file__))
 TB_CYCLE = ("br", "bl", "tl", "tr")   # title block corners in the order of the corner button
 HTML_FILE = os.path.join(HERE, "idraw_web.html")
+# commands that change the paths or their order: refused while a plot runs or waits, because board,
+# progress and resume count the paths as they were at the start. LOCKED in idraw_web.html matches.
+PLOT_LOCKED = {"set_paper", "set_placement", "set_transform", "move_by", "rotate", "align", "set_layer", "set_hiding",
+               "set_sorting", "load_test", "open_svg", "set_title_block", "set_model", "reset"}
 
 
 class Session:
@@ -203,12 +208,17 @@ class Session:
                           y=tf["y"] + keep_center[1] - (box[1] + box[3]) / 2)
         self.tf, self.placement = tf, "custom"
 
+    @property
+    def plotting(self):
+        return self.plotter.status in ("plotting", "paused")
+
     def placed(self):
         """Placed SVG layers plus the title block as a virtual last layer (when shown)."""
         layers = core.place(self.layers, self.page, self.cur_tf())
         if self.tb_corner == "off":
             return layers
-        self.tb_layer.paths = core.title_block_strokes(self.paper, self.tb_corner, self.tb_rows())
+        if not self.plotting:   # unit and pen profile may change during a plot; the block shows what is being drawn
+            self.tb_layer.paths = core.title_block_strokes(self.paper, self.tb_corner, self.tb_rows())
         return layers + [self.tb_layer]
 
     def tb_rows(self):
@@ -293,6 +303,8 @@ class Session:
         p = self.plotter
         f = lambda k, d=0.0: float(a.get(k, d))
 
+        if cmd in PLOT_LOCKED and self.plotting:
+            return {"error": "Not while plotting: wait for the end or press Stop."}
         if cmd == "connect":
             port = a.get("port", "Simulation")
             t = core.SimTransport() if port == "Simulation" else core.SerialTransport(port)
