@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: the zoom number is a button that shows everything again.
 - 28 Dec 2026: Follow the pen: zoomed in, the board moves along with the carriage.
 - 28 Dec 2026: a key or button refused because the plotter still moves lights up the status chip.
 - 28 Dec 2026: moving without a connection says "Not connected" under step 1; the keys did nothing before.

@@ -293,6 +293,26 @@ def tb_corner(page):
     return ("t" if max(ys) < ph / 2 else "b") + ("l" if max(xs) < pw / 2 else "r")
 
 
+def check_zoom_number_shows_everything(page):
+    """The number under the zoom slider is a button away from 1x: it shows the whole sheet or travel range again, centred."""
+    lbl, zoom = page.locator("#zoomlbl"), page.locator("#zoom")
+    vb = lambda: page.evaluate("() => $('preview').getAttribute('viewBox')")
+    page.evaluate("() => { fitView(); renderPreview(); }")
+    expect(lbl).to_be_disabled()
+    for fit in ("machine", "sheet"):
+        page.click("button[data-fit=%s]" % fit)
+        whole = vb()
+        for index in ("6", "0"):                                # 4x and 0.5x
+            zoom.fill(index)
+            page.evaluate("() => { if (ZOOM[zoomIdx] > 1) { panX = 40; panY = 25; renderPreview(); } }")
+            assert vb() != whole
+            lbl.click()
+            assert vb() == whole, (fit, index)
+            expect(lbl).to_have_text("1×")
+            expect(lbl).to_be_disabled()
+            assert zoom.input_value() == "2"
+
+
 def check_follow_the_pen(page):
     """Zoomed in, Follow keeps the pen in the middle half of the board, also while plotting and after a reload,
     without drawing the paths again; dragging the board turns it off, a click does not."""
@@ -1204,7 +1224,7 @@ def check_drag_drawing(page):
 
 CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_busy_lights_up_the_status, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
-          check_splitter, check_zoom_and_pan, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
+          check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]

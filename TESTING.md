@@ -29,6 +29,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | speed_in_the_pen_step | feed rates and pen width stand in the Pen step; Save keeps them in the profile |
 | buttons_level_with_fields | buttons beside a field stand on its middle line |
 | delete_profile | the bin deletes the chosen profile after a question and goes back to Default; Default stays, and nothing is deleted while a plot runs |
+| zoom_number_shows_everything | the number under the zoom slider brings back the whole sheet or travel range, centred, from 4× with pan and from 0.5× |
 | follow_the_pen | zoomed in, Follow keeps the pen in the middle half of the board, also while plotting and after a reload, without drawing the paths again; dragging turns it off, a click does not |
 | title_block_links | a click on SHEET, PEN, FEED or SCALE opens its step with the field focused, FILE the file dialog; the block grows with a long profile name |
 | title_block_switches | Corner button and the title block's Plot box used in turn, ten steps: after the box turned it off the button brings it back to the same corner, after the button turned it off both go on with bottom right; icon, box and the corner of the strokes agree after every step. |

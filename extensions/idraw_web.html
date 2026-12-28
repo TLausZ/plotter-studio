@@ -127,7 +127,8 @@ header{flex:0 0 56px}
 #fitseg .btn:not(.on){background:transparent;color:#fff;border-color:rgba(255,255,255,.5)}
 #fitseg .btn.on{background:var(--md-surface-container-lowest);color:var(--md-primary);border-color:var(--md-surface-container-lowest)}
 #zoom{display:block;margin:8px auto 4px;writing-mode:vertical-lr;direction:rtl;height:140px;width:18px;accent-color:var(--md-surface-container-lowest);cursor:pointer}
-#zoomlbl{display:block;text-align:center;font:500 12px/18px var(--f-mono);color:#fff;pointer-events:none}
+#zoomlbl{display:block;width:40px;height:28px;margin:0 auto;padding:0;border:1px solid rgba(255,255,255,.5);border-radius:14px;background:transparent;text-align:center;font:500 12px/18px var(--f-mono);color:#fff;cursor:pointer}
+#zoomlbl:hover{background:rgba(255,255,255,.15)} #zoomlbl:disabled{border-color:transparent;background:transparent;cursor:default}   /* 1×: just the number */
 .tools{position:absolute;top:8px;left:8px;z-index:1;width:48px;padding:4px;background:rgba(0,0,0,.5);border-radius:28px;text-align:center}
 .board svg.pan{cursor:grab} .board svg.pan:active{cursor:grabbing} .board svg.movable{cursor:move} .board svg.pick{cursor:crosshair}   /* pick: over a path a click would pick */
 details#adj{margin:4px 0 8px} details#adj summary{display:flex;align-items:center;gap:4px;list-style:none;cursor:pointer;color:var(--md-on-surface-variant);margin-bottom:8px} details#adj summary::-webkit-details-marker{display:none} details#adj[open] summary .icon{transform:rotate(90deg)} details#adj .seg .btn{padding:0 12px} .tf.ang{width:96px}
@@ -262,7 +263,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
   <section class="boardwrap">
     <div class="board">
       <div class="tools"><button class="btn icon-btn outlined" id="tbpos" title="Title block corner"></button>
-      <input type="range" id="zoom" min="0" max="8" value="2" title="Zoom; drag the board to pan, double-click to reset"><span id="zoomlbl">1×</span>
+      <input type="range" id="zoom" min="0" max="8" value="2" title="Zoom; drag the board to pan, double-click to reset"><button id="zoomlbl" aria-live="polite" disabled>1×</button>
         <button class="btn icon-btn outlined" id="follow" aria-label="Follow the pen" aria-pressed="false" hidden></button></div>
       <div class="seg small" id="fitseg"><button class="btn on" data-fit="sheet">Sheet</button><button class="btn" data-fit="machine">Machine</button></div>
       <svg id="preview" xmlns="http://www.w3.org/2000/svg"></svg>
@@ -744,7 +745,7 @@ $('zoom').oninput = e => { zoomIdx = +e.target.value; $('zoomlbl').textContent =
     const p = hov && $('resumeAt') && mm(hov); queued = false;
     svg.classList.toggle('pick', !!p && nearestStroke(p.x, p.y, px(8)) >= 0); }); };
   svg.onpointerleave = () => svg.classList.remove('pick');
-  svg.ondblclick = () => { fitView(); renderPreview(); };
+  svg.ondblclick = $('zoomlbl').onclick = () => { fitView(); renderPreview(); };
 }
 // command reference: [command, purpose, reply]; '*' = not verified on the DrawCore board
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -849,6 +850,7 @@ function renderPreview() {
   // zoom about the centre of the fitted view, then pan
   const zf = ZOOM[zoomIdx]; x0 += vw * (1 - 1 / zf) / 2; y0 += vh * (1 - 1 / zf) / 2; vw /= zf; vh /= zf;
   view = [x0, y0, vw, vh]; x0 += panX; y0 += panY;
+  const zl = $('zoomlbl'); zl.disabled = zf === 1 && !panX && !panY; zl.title = zl.disabled ? '' : 'Show everything';
   $('follow').hidden = zf <= 1;   // the whole sheet is in view
   svg.classList.toggle('pan', zf > 1);
   pxPerMm = bw / vw;
