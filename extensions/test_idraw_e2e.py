@@ -605,9 +605,11 @@ def check_paper_same_as_drawing(page):
 
 
 def check_units(page):
+    page.evaluate("() => { window.path = $('drawing').firstChild; }")
     select_cmd(page, "#unit", "cm")
     expect(page.locator("#unit")).to_have_value("cm")
     page.wait_for_function("() => S.unit === 'cm'")
+    assert page.evaluate("() => !!path && path === $('drawing').firstChild"), "the board drew the same drawing again"
     tab(page, 2)
     expect(page.locator(".jog .seg .btn")).to_have_text(["0.1", "1", "5"])
     page.keyboard.press("2")

@@ -11,7 +11,9 @@ HTTP interface (all JSON, used by idraw_web.html; usable by other clients too):
     GET  /               the page
     GET  /api/snapshot   full state: plotter state, settings, layers, strokes, log
     GET  /api/events     server-sent events; kinds: snapshot, state, log, progress,
-                         pause, done, error (see Plotter docstring in idraw_core)
+                         pause, done, error (see Plotter docstring in idraw_core).
+                         A snapshot here leaves out strokes this connection has already got: keep
+                         is how many of the first strokes stay as they are, strokes are those after them
     POST /api/cmd        {"cmd": name, ...args}; reply {"ok": true} or {"error": text}
 
 Commands: connect(port), disconnect, home, jog(dx,dy in mm), goto(x,y), raw(line), pen_up,
@@ -86,6 +88,7 @@ class Session:
         self.joining = bool(self.settings.get("joining", False))  # paths with a gap up to the pen width drawn as one
         self.join_gap = self.join_scale = None                    # pen width and scale the paths were joined with
         self.join_gain = [0, 0]                                   # paths of the enabled layers without and with joining
+        self.drawn = None                                         # the drawing part of the last snapshot, see drawing()
         self.tb_boxes = []                                    # [label, x, y, w, h] of its rows, for the clicks on the board
         self.tb_layer = core.Layer("Title block", [])          # virtual last layer, shown and plotted unless tb_corner is off
         self.placement = "1:1"     # a preset (core.PLACEMENTS) or "custom", which uses self.tf
@@ -244,8 +247,8 @@ class Session:
             self.tb_layer.paths, self.tb_boxes = core.title_block(self.paper, self.tb_corner, self.tb_rows())
         return layers + [self.tb_layer]
 
-    def join(self, layers):
-        """Join the placed paths (gaps in mm on the paper). A plot and its resume count the paths, so the
+    def set_join_gap(self):
+        """The gap join() closes, in mm on the paper. A plot and its resume count the paths, so the
         pen width of the plot stays in use until it is finished, also when another pen is loaded."""
         scale = self.cur_tf()["scale"]
         if not self.plotting:
@@ -254,6 +257,10 @@ class Session:
             self.join_scale = scale
             if self.join_gap is None or not (self.progress and 0 < self.progress["i"] < self.progress["n"]):
                 self.join_gap = self.plotter.profile["line_width"]
+
+    def join(self, layers):
+        """Join the placed paths."""
+        self.set_join_gap()
         self.join_gain = [0, 0]
         for lyr in layers:
             joined = core.join_paths(lyr.paths, self.join_gap)
@@ -287,27 +294,53 @@ class Session:
                 "transport": p.transport.name if p.transport else None}
 
     def outside(self, pts, rect):
-        x0, y0, x1, y1 = rect
-        return any(not (x0 - 0.01 <= x <= x1 + 0.01 and y0 - 0.01 <= y <= y1 + 0.01) for x, y in pts)
+        x0, y0, x1, y1 = rect[0] - 0.01, rect[1] - 0.01, rect[2] + 0.01, rect[3] + 0.01
+        for x, y in pts:
+            if x < x0 or x > x1 or y < y0 or y > y1:
+                return True
+        return False
+
+    def strokes(self, layers, first, rects):
+        """The strokes of the layers as the page gets them, and how many of them leave each rect."""
+        strokes = self.plotter.strokes_from_layers(layers, first)[0]
+        off = [[self.outside(s[0], r) for s in strokes] for r in rects]
+        return [{"pts": s[0], "layer": s[3], "out": any(o)} for s, *o in zip(strokes, *off)], [sum(o) for o in off]
+
+    def shape(self):
+        """Everything the strokes of the drawing depend on, but the sheet and the machine travel."""
+        return self.page, self.cur_tf(), self.joining and self.join_gap, [(l, l.paths, l.enabled) for l in self.layers]
+
+    def drawing(self, layers, rects, shape):
+        """strokes() of the placed drawing, its box and its travel. Kept until something they depend on changes:
+        a click on the unit or the pause box then costs next to nothing, see also Handler._snapshot.
+        shape: from before the layers were placed. Requests run in threads: what another one changed
+        in between must not be kept as if it belonged to the new state."""
+        key, drawn = (rects, shape), self.drawn
+        if not drawn or drawn[0] != key:
+            drawn = (key, *self.strokes(layers, 0, rects), core.bbox(layers), core.sort_gain(self.layers))
+            if shape == self.shape():
+                self.drawn = drawn
+        return drawn[1:]
 
     def snapshot(self):
         p = self.plotter
-        placed = self.placed()
-        strokes, _pauses = p.strokes_from_layers(placed)
-        sheet = (0, 0, self.paper[0], self.paper[1])
-        machine = None
+        self.set_join_gap()
+        shape, placed = self.shape(), self.placed()
+        rects = [(0, 0, self.paper[0], self.paper[1])]      # the sheet, and the machine travel when known
         if p.bounds_known:
             mw, mh = core.MODELS[p.model]
-            machine = (p.machine_origin[0], p.machine_origin[1], p.machine_origin[0] + mw, p.machine_origin[1] + mh)
-        out = [self.outside(s[0], sheet) for s in strokes]
-        beyond = [machine is not None and self.outside(s[0], machine) for s in strokes]
+            rects.append((p.machine_origin[0], p.machine_origin[1], p.machine_origin[0] + mw, p.machine_origin[1] + mh))
+        n = len(self.layers)
+        strokes, off, box, travel = self.drawing(placed[:n], rects, shape)
+        block, block_off = self.strokes(placed[n:], n, rects)
+        off = [a + b for a, b in zip(off, block_off)] + [0]
         return {
-            "outside": sum(out), "beyond": sum(beyond),    # strokes leaving the sheet / the machine travel
+            "outside": off[0], "beyond": off[1],    # strokes leaving the sheet / the machine travel
             "state": self.state_dict(),
             "profiles": self.profiles, "profile_name": self.profile_name,
             "unit": self.unit, "paper": self.paper, "paper_name": self.paper_name,
             "orient": self.orient, "pos_mode": self.pos_mode, "placement": self.placement,
-            "tf": self.cur_tf(), "content": self.content(),
+            "tf": self.cur_tf(), "content": box,
             "tb_index": len(self.layers) if self.tb_corner != "off" else None,   # stroke layer index of the title block
             "page": self.page, "svg_name": self.svg_name, "svg_error": self.svg_error,
             "layers": [{"name": l.name, "enabled": l.enabled, "pause": l.pause, "n": len(l.paths)} for l in placed[:len(self.layers)]]
@@ -316,11 +349,11 @@ class Session:
             "tb_boxes": self.tb_boxes if self.tb_corner != "off" else [],
             "tb_corner": self.tb_corner, "hiding": self.hiding, "sorting": self.sorting,
             "joining": self.joining, "join_gain": self.join_gain, "join_gap": self.join_gap,
-            "sort_gain": [d * self.cur_tf()["scale"] for d in core.sort_gain(self.layers)],   # travel as in the file, sorted
+            "sort_gain": [d * self.cur_tf()["scale"] for d in travel],   # travel as in the file, sorted
             "pen_s": p.pen_seconds, "time_factor": self.settings.get("time_factor", {}).get(p.model),   # plot time estimate
             "test_files": self.test_files(), "test_file": self.test_file,
             "doc_name": os.path.basename(self.svg_path) if self.svg_path else "",
-            "strokes": [{"pts": s[0], "layer": s[3], "out": o or b} for s, o, b in zip(strokes, out, beyond)],
+            "strokes": strokes + block, "keep": 0,      # the page keeps its first n strokes, see Handler._snapshot
             "ports": ["Simulation"] + core.SerialTransport.list_ports(),
             "models": [[m, core.model_label(m)] for m in core.MODELS], "model_sizes": core.MODELS, "tested": sorted(core.TESTED),
             "formats": core.PAPER_FORMATS,
@@ -668,7 +701,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
             try:
-                self._event("snapshot", s.snapshot())
+                sent = self._snapshot(s.snapshot(), None)
                 while True:
                     try:
                         kind, data = q.get(timeout=15)
@@ -676,7 +709,10 @@ class Handler(BaseHTTPRequestHandler):
                         self.wfile.write(b": keepalive\n\n")
                         self.wfile.flush()
                         continue
-                    self._event(kind, data)
+                    if kind == "snapshot":
+                        sent = self._snapshot(data, sent)
+                    else:
+                        self._event(kind, data)
             except (BrokenPipeError, ConnectionResetError, OSError):
                 pass
             finally:
@@ -684,6 +720,16 @@ class Handler(BaseHTTPRequestHandler):
                     s.clients.remove(q)
         else:
             self._json({"error": "not found"}, 404)
+
+    def _snapshot(self, data, sent):
+        """Send a snapshot, without the strokes of the drawing if they are the ones sent last on this connection.
+        Returns its first stroke, which drawing() makes new whenever anything about them changes."""
+        n = sum(s["layer"] != data["tb_index"] for s in data["strokes"])
+        first = data["strokes"][0] if n else None
+        if n and first is sent:
+            data = dict(data, strokes=data["strokes"][n:], keep=n)
+        self._event("snapshot", data)
+        return first
 
     def _event(self, kind, data):
         self.wfile.write(("event: %s\ndata: %s\n\n" % (kind, json.dumps(data))).encode("utf-8"))

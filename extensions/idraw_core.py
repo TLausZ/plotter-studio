@@ -272,6 +272,7 @@ class Layer:
         self.paths = paths      # list of polylines [(x_mm, y_mm), ...]
         self.source = paths     # the same in document order; paths may be sorted (sort_layers)
         self.sorted = None      # the order with less travel, filled by sort_layers
+        self.placed = None      # (page, transform, paths) and the paths place() made of them last
         self.pause = pause
         self.skip = skip
         self.number = number    # leading number in the layer name, e.g. 2 for "2 red"
@@ -280,50 +281,72 @@ class Layer:
 
 # --- hidden-line removal (pure Python; Inkscape's Python has no pyclipper)
 
-def _inside(pt, polys, rule):
-    """Point in a filled shape made of closed polygons, by SVG fill rule."""
-    x, y = pt
-    wn = cr = 0
-    for poly in polys:
-        n = len(poly)
-        for i in range(n):
-            (x0, y0), (x1, y1) = poly[i], poly[(i + 1) % n]
+class _Fill:
+    """A filled shape made of closed polygons, by SVG fill rule. Its edges are sorted into bands along x and
+    along y, about one edge per band, so a short line is compared with the few edges beside it."""
+
+    def __init__(self, polys, rule):
+        self.rule, self.box = rule, _box(polys)
+        self.edges = [(*a, *b) for p in polys for a, b in zip(p, p[1:] + p[:1])]
+        self.bands = [None, None]
+
+    def near(self, axis, lo, hi):
+        """The edges that may meet the strip lo to hi of the axis (0 = x, 1 = y)."""
+        n = len(self.edges)
+        start = self.box[axis] - 1e-9
+        size = (self.box[axis + 2] - start) / n + 1e-9
+        a, b = int((lo - 1e-9 - start) // size), int((hi + 1e-9 - start) // size)
+        if n < 16 or b - a > n // 4:
+            return self.edges
+        if self.bands[axis] is None:
+            bands = [[] for _ in range(n + 1)]
+            for e in self.edges:
+                c, d = sorted((e[axis], e[axis + 2]))
+                for band in bands[int((c - start) // size):int((d - start) // size) + 1]:
+                    band.append(e)
+            self.bands[axis] = bands
+        if a == b:
+            return self.bands[axis][a] if 0 <= a <= n else ()
+        # each edge once, but two equal ones (a shape drawn twice) stay two: covers() counts them
+        return {id(e): e for band in self.bands[axis][max(a, 0):b + 1] for e in band}.values()
+
+    def covers(self, x, y):
+        wn = cr = 0
+        for x0, y0, x1, y1 in self.near(1, y, y):
             if (y0 <= y) != (y1 <= y):              # edge crosses the horizontal ray's height
                 xi = x0 + (y - y0) * (x1 - x0) / (y1 - y0)
                 if xi > x:
                     cr += 1
                     wn += 1 if y1 > y0 else -1
-    return (cr % 2 == 1) if rule == "evenodd" else (wn != 0)
+        return (cr % 2 == 1) if self.rule == "evenodd" else (wn != 0)
 
 
-def _clip_polyline(pts, polys, rule, box):
-    """Parts of the open polyline pts that lie outside the filled shape polys, whose bounding box is box."""
+def _clip_polyline(pts, fill):
+    """Parts of the open polyline pts that lie outside the filled shape."""
     out, cur = [], []
     for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-        if _apart((min(ax, bx), min(ay, by), max(ax, bx), max(ay, by)), box):
+        x0, x1 = (ax, bx) if ax < bx else (bx, ax)
+        y0, y1 = (ay, by) if ay < by else (by, ay)
+        if _apart((x0, y0, x1, y1), fill.box):
             cur = cur or [(ax, ay)]
             cur.append((bx, by))
             continue
         ts = [0.0, 1.0]
-        for poly in polys:
-            n = len(poly)
-            for i in range(n):
-                (cx, cy), (dx, dy) = poly[i], poly[(i + 1) % n]
-                den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
-                if abs(den) < 1e-12:
-                    continue
-                t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den
-                u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den
-                if 0 < t < 1 and 0 <= u <= 1:
-                    ts.append(t)
+        for cx, cy, dx, dy in min(fill.near(0, x0, x1), fill.near(1, y0, y1), key=len):
+            den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
+            if abs(den) < 1e-12:
+                continue
+            t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den
+            u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den
+            if 0 < t < 1 and 0 <= u <= 1:
+                ts.append(t)
         ts.sort()
         for t0, t1 in zip(ts, ts[1:]):
             if t1 - t0 < 1e-9:
                 continue
             p0 = (ax + (bx - ax) * t0, ay + (by - ay) * t0)
             p1 = (ax + (bx - ax) * t1, ay + (by - ay) * t1)
-            mid = ((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2)
-            if _inside(mid, polys, rule):
+            if fill.covers((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2):
                 if len(cur) > 1:
                     out.append(cur)
                 cur = []
@@ -337,8 +360,15 @@ def _clip_polyline(pts, polys, rule, box):
 
 
 def _box(polys):
-    xs, ys = [x for p in polys for x, _ in p], [y for p in polys for _, y in p]
-    return min(xs), min(ys), max(xs), max(ys)
+    x0 = y0 = math.inf
+    x1 = y1 = -math.inf
+    for p in polys:
+        for x, y in p:      # plain comparisons: twice as fast as min() and max() over lists of all values
+            if x < x0: x0 = x
+            if x > x1: x1 = x
+            if y < y0: y0 = y
+            if y > y1: y1 = y
+    return x0, y0, x1, y1
 
 
 def _apart(a, b):
@@ -356,10 +386,10 @@ def hide_lines(items, progress=None):
     for i, (subs, filled, rule, _s) in enumerate(items):
         polys = [sp for sp in subs if len(sp) > 2] if filled else []
         if polys:
-            fills[i] = polys, rule or "nonzero", _box(polys)
+            fills[i] = _Fill(polys, rule)
     grid, cells = {}, None
     if fills:
-        x0, y0, x1, y1 = _box([[b[:2], b[2:]] for _p, _r, b in fills.values()])
+        x0, y0, x1, y1 = _box([[b[:2], b[2:]] for b in (f.box for f in fills.values())])
         size = max(x1 - x0, y1 - y0) / math.sqrt(len(fills)) or 1.0
 
         def cells(b):
@@ -367,7 +397,7 @@ def hide_lines(items, progress=None):
                 for cy in range(int((max(b[1], y0) - y0) // size), int((min(b[3], y1) - y0) // size) + 1):
                     yield cx, cy
         for i, fill in fills.items():
-            for c in cells(fill[2]):
+            for c in cells(fill.box):
                 grid.setdefault(c, []).append(i)
     result = []
     for i, (subs, _f, _r, stroked) in enumerate(items):
@@ -377,9 +407,8 @@ def hide_lines(items, progress=None):
         if lines and fills:
             box = _box(lines)
             for k in sorted({k for c in cells(box) for k in grid.get(c, ()) if k > i}):
-                polys, rule, b = fills[k]
-                if not _apart(box, b):
-                    lines = [piece for ln in lines for piece in _clip_polyline(ln, polys, rule, b)]
+                if not _apart(box, fills[k].box):
+                    lines = [piece for ln in lines for piece in _clip_polyline(ln, fills[k])]
                     if not lines:
                         break
         result.append(lines)
@@ -571,19 +600,21 @@ def preset(mode, page, paper, rot=0, margin=10.0):
 
 def place(layers, page, tf):
     """Put the drawing (page size `page`) onto the paper with transform `tf` (see preset).
-    Returns new layers with moved paths."""
+    Returns new layers with moved paths; a layer placed the same way again keeps its path list."""
     pw, ph = page
-    s, dx, dy = tf["scale"], tf["x"], tf["y"]
-    c, sn = _cos_sin(tf["rot"])
-    bw, bh = rotated_size(page, tf["rot"])
-    cx, cy = pw / 2, ph / 2
-
-    def turn(x, y):   # about the page centre, then the turned page's box to 0/0
-        return (bw / 2 + (x - cx) * c - (y - cy) * sn, bh / 2 + (x - cx) * sn + (y - cy) * c)
+    s, dx, dy, rot = tf["scale"], tf["x"], tf["y"], tf["rot"]
+    c, sn = _cos_sin(rot)
+    bw, bh = rotated_size(page, rot)
+    # about the page centre, then the turned page's box to 0/0, scale, shift: one sum per axis
+    ox, oy = (bw - pw * c + ph * sn) / 2 * s + dx, (bh - pw * sn - ph * c) / 2 * s + dy
+    c, sn = c * s, sn * s
     out = []
     for lyr in layers:
-        paths = [[(u * s + dx, v * s + dy) for u, v in (turn(x, y) for x, y in p)] for p in lyr.paths]
-        new = Layer(lyr.name, paths, lyr.pause, lyr.skip, lyr.number)
+        paths, last = lyr.paths, lyr.placed     # one read each: requests run in threads
+        key = page, (s, dx, dy, rot), paths
+        if not last or last[0] != key:
+            lyr.placed = last = key, [[(x * c - y * sn + ox, x * sn + y * c + oy) for x, y in p] for p in paths]
+        new = Layer(lyr.name, last[1], lyr.pause, lyr.skip, lyr.number)
         new.enabled = lyr.enabled
         out.append(new)
     return out
@@ -591,11 +622,8 @@ def place(layers, page, tf):
 
 def bbox(layers):
     """(x0, y0, x1, y1) of all paths in layers that can be plotted (not % layers), or None."""
-    pts = [pt for lyr in layers if not lyr.skip for p in lyr.paths for pt in p]
-    if not pts:
-        return None
-    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
-    return min(xs), min(ys), max(xs), max(ys)
+    paths = [p for lyr in layers if not lyr.skip for p in lyr.paths if p]
+    return _box(paths) if paths else None
 
 
 def align(tf, box, paper, h=None, v=None, margin=0.0):
@@ -1235,10 +1263,10 @@ class Plotter:
                                  "sim": isinstance(self.transport, SimTransport)})
         self.emit("done", "stopped" if stopped else "finished")
 
-    def strokes_from_layers(self, layers):
-        """Layer list -> (strokes, layer_pauses) for plot_strokes. Enabled layers only."""
+    def strokes_from_layers(self, layers, first=0):
+        """Layer list -> (strokes, layer_pauses) for plot_strokes. Enabled layers only; first: index of the first one."""
         strokes, pauses = [], {}
-        for idx, lyr in enumerate(layers):
+        for idx, lyr in enumerate(layers, first):
             if not lyr.enabled:
                 continue
             if lyr.pause:

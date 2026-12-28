@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: big drawings react faster: the drawing is placed, sent and drawn again only when it changed (unit, pause, title block: 0.05 instead of 0.65 s with 31'550 paths); Hide lines is up to ten times faster with long outlines.
 - 28 Dec 2026: Hide lines is much faster (looks only at fills that can cover the line), and the busy dialog shows how far it is.
 - 28 Dec 2026: the title block on the board follows pen width and feed rates at once.
 - 28 Dec 2026: Join paths: paths that meet within the pen width are drawn without lifting the pen.

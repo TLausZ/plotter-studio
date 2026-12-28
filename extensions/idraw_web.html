@@ -271,7 +271,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
       <input type="range" id="zoom" min="0" max="8" value="2" title="Zoom; drag the board to pan, double-click to reset"><button id="zoomlbl" aria-live="polite" disabled>1×</button>
         <button class="btn icon-btn outlined" id="follow" aria-label="Follow the pen" aria-pressed="false" hidden></button></div>
       <div class="seg small" id="fitseg"><button class="btn on" data-fit="sheet">Sheet</button><button class="btn" data-fit="machine">Machine</button></div>
-      <svg id="preview" xmlns="http://www.w3.org/2000/svg"></svg>
+      <svg id="preview" xmlns="http://www.w3.org/2000/svg"><g id="under"></g><g id="strokes"><g id="drawing"></g><g id="tb"></g></g><g id="over"></g></svg>
     </div>
     <div class="console">
       <div class="splitter" id="splitter" title="Drag to resize the console, double-click to reset"></div>
@@ -409,18 +409,22 @@ let penStepStays = false;
 function connectEvents() {
   const es = new EventSource('/api/events');
   const onSnapshot = data => {
-    const prev = S; S = JSON.parse(data); done = S.progress ? S.progress.i : 0; pick = null;
+    const prev = S; S = JSON.parse(data);
+    if (S.keep) S.strokes = prev.strokes.slice(0, S.keep).concat(S.strokes);   // the same drawing: only the title block came
+    done = S.progress ? S.progress.i : 0; pick = null;
     if (prev && (prev.svg_name !== S.svg_name || prev.test_file !== S.test_file)) { trace.length = 0; fitView(); }   // another drawing: old journey and zoom are meaningless
     // another pen width or feed changes the title block or the joined paths and sends a snapshot: the fields of the Pen step may be in use, leave them
     const same = o => JSON.stringify([o.profile_name, Object.keys(o.profiles), o.unit]);
     penStepStays = !!prev && step === 2 && same(prev) === same(S); renderAll(); penStepStays = false;
     snaps++; if (snapWait) { snapWait(); snapWait = null; }
   };
+  const waiting = [], next = () => waiting.splice(0).forEach(onSnapshot);   // in the order they came
   es.addEventListener('snapshot', e => {
+    if (waiting.push(e.data) > 1) return;
     // a big drawing takes seconds to parse and draw: show the busy dialog first, then let it paint
-    if (e.data.length < 1e6 || $('busyDlg').open) return onSnapshot(e.data);
+    if (e.data.length < 1e6 || $('busyDlg').open) return next();
     busyOn('Loading drawing', true);
-    requestAnimationFrame(() => setTimeout(() => { try { onSnapshot(e.data); } finally { busyOff(); } }, 0));
+    requestAnimationFrame(() => setTimeout(() => { try { next(); } finally { busyOff(); } }, 0));
   });
   es.addEventListener('state', e => { if (!S) return; const prev = S.state; S.state = JSON.parse(e.data); addTrace(prev, S.state); renderPause(); renderReadout(); renderPen(); if (step === 2) syncPenFields();
     if (step !== 3 && step !== 2 && running(prev) !== running(S.state)) renderPanel();   // lock and unlock; step 3 Pen has nothing locked
@@ -434,15 +438,17 @@ function connectEvents() {
   es.addEventListener('error', e => { if (e.data) { const t = JSON.parse(e.data); logLine('! ' + t); showError(t, /^(Serial port failed|No reply to)/.test(t)); } });
   es.onerror = () => { $('status').textContent = 'no server'; $('status').className = 'chip error'; };
 }
-function logLine(t) {
-  const el = $('log'); el.textContent += t + '\n';
-  const lines = el.textContent.split('\n'); if (lines.length > 300) el.textContent = lines.slice(-300).join('\n');
-  el.scrollTop = el.scrollHeight;
+const logDiv = t => Object.assign(document.createElement('div'), {textContent: t + '\n'});
+let logScroll = 0;
+function logLine(t) {   // during a plot dozens of times a second: one element per line, one scroll per frame
+  const el = $('log'); el.append(logDiv(t));
+  while (el.childElementCount > 300) el.firstChild.remove();
+  logScroll ||= requestAnimationFrame(() => { logScroll = 0; el.scrollTop = 1e9; });
 }
 
 // ---------------------------------------------------------------- render
 function renderAll() {
-  $('log').textContent = S.log.join('\n') + '\n'; $('log').scrollTop = 1e9;
+  $('log').replaceChildren(...S.log.map(logDiv)); $('log').scrollTop = 1e9;
   $('unit').value = S.unit;
   $('testFile').innerHTML = `<optgroup label="Document">${opt(['', S.doc_name || '(none)'], S.test_file)}</optgroup><optgroup label="Test drawings">${S.test_files.map(f => opt(f, S.test_file)).join('')}</optgroup>`;
   renderSteps(); if (!penStepStays) renderPanel(); renderReadout(); renderPreview();
@@ -767,7 +773,7 @@ $('zoom').oninput = e => { zoomIdx = +e.target.value; $('zoomlbl').textContent =
   const mm = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
   const onDrawing = e => { const c = S && S.content, p = mm(e);
     return c && step === 3 && adjOpen && !S.state.busy && p.x >= c[0] && p.x <= c[2] && p.y >= c[1] && p.y <= c[3]; };
-  const shift = (dx, dy) => svg.querySelectorAll('#strokes path:not(.tb)').forEach(el => el.setAttribute('transform', `translate(${dx} ${dy})`));
+  const shift = (dx, dy) => $('drawing').setAttribute('transform', `translate(${dx} ${dy})`);
   svg.onpointerdown = e => {
     down = [e.clientX, e.clientY];
     if (onDrawing(e)) { const p = mm(e); move = [p.x, p.y, 0, 0]; svg.setPointerCapture(e.pointerId); }
@@ -917,13 +923,13 @@ function renderPreview() {
     <text x="${mx + mw - px(6)}" y="${my + mh - px(6)}" font-size="${px(12)}" text-anchor="end" fill="rgba(255,255,255,.65)" font-family="var(--f-draft)">${st.model} · ${fmt(mw)} × ${fmt(mh)}</text>`;
   g += `<rect x="0" y="0" width="${pw}" height="${ph}" fill="var(--paper)" stroke="rgba(0,0,0,.35)" stroke-width="${px(1)}"/>`;
   g += rulers(pw, ph);
-  g += `<g id="strokes" stroke-width="${lw}" style="--sel-w:${selW()}">` + S.strokes.map((s, i) =>
-    `<path class="stroke ${i < done ? 'done' : ''} ${i === pick ? 'sel' : ''} ${s.out ? 'out' : ''} ${s.layer === S.tb_index ? 'tb' : ''}" d="M${s.pts.map(p => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('L')}"/>`).join('') + '</g>';
-  g += `<circle cx="0" cy="0" r="${px(5)}" fill="none" stroke="var(--origin)" stroke-width="${px(1.5)}"/>`;
+  $('under').innerHTML = g;
+  drawStrokes(lw);
+  g = `<circle cx="0" cy="0" r="${px(5)}" fill="none" stroke="var(--origin)" stroke-width="${px(1.5)}"/>`;
   g += `<g id="trace" class="penmark" stroke-width="${px(1)}" stroke-dasharray="${px(3)} ${px(3)}">${traceHtml()}</g>`;
   g += `<g id="pen" class="penmark ${st.z_up === false ? 'down' : 'up'}" transform="translate(${st.x} ${st.y})" stroke-width="${px(1.5)}"><circle r="${px(8)}" fill="none"/><line x1="${-px(14)}" x2="${px(14)}"/><line y1="${-px(14)}" y2="${px(14)}"/></g>`;
   g += (S.tb_boxes || []).map(([k, x, y, w, h]) => TB_LINKS[k] ? `<rect class="tbrow" data-row="${k}" x="${x}" y="${y}" width="${w}" height="${h}"><title>${TB_LINKS[k][0]}</title></rect>` : '').join('');   // last, above the pen
-  svg.innerHTML = g;
+  $('over').innerHTML = g;
   $('tbpos').innerHTML = icon('sheet', S.tb_corner); $('tbpos').dataset.corner = S.tb_corner;
   if (st.bounds_known && $('rangePop').matches(':popover-open')) $('rangePop').hidePopover();
   $('fitseg').querySelectorAll('button').forEach(b => {
@@ -933,6 +939,18 @@ function renderPreview() {
   });
   followPen();
   saveView();
+}
+// the paths, drawn again only when the server sent others: zoom, pan and resize change just the line width
+let drawn = [];
+function drawStrokes(lw) {
+  const g = $('strokes'); g.setAttribute('stroke-width', lw); g.style.setProperty('--sel-w', selW());
+  if (drawn === S.strokes) return;
+  const html = list => list.map(s => `<path class="stroke${s.out ? ' out' : ''}${s.layer === S.tb_index ? ' tb' : ''}" d="M${s.pts.map(p => p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join('L')}"/>`).join('');
+  const n = S.strokes.filter(s => s.layer !== S.tb_index).length;
+  if (!n || drawn[0] !== S.strokes[0]) $('drawing').innerHTML = html(S.strokes.slice(0, n));
+  $('tb').innerHTML = html(S.strokes.slice(n));
+  $('drawing').removeAttribute('transform');   // of a drag
+  drawn = S.strokes; markDone();
 }
 function rulers(pw, ph) {
   const unit = u(), step = {mm:10, cm:10, in:25.4}[unit], minor = {mm:5, cm:5, in:12.7}[unit];

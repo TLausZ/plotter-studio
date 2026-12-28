@@ -166,6 +166,27 @@ def test_hide_lines():
     assert len(layers[0].paths) == n_plain + 3, (len(layers[0].paths), n_plain)   # 2 lines each split once, ring line split twice
 
 
+def test_fill_edges():
+    """A filled shape compares a line only with the edges beside it: the same pieces as with every edge."""
+    import random
+
+    class EveryEdge(core._Fill):
+        def near(self, axis, lo, hi):
+            return self.edges
+    rnd = random.Random(3)
+    for run in range(400):
+        n = rnd.choice((16, 20, 32))                        # n edges, n mm wide and high: bands of 1 mm
+        num = rnd.randint if run % 2 else rnd.uniform       # whole numbers: along the axes, on edges, corners and bands
+        pts = lambda k: [(num(0, n), num(0, n)) for _ in range(k)]
+        twice = run % 4 > 1                                 # the shape drawn twice: with evenodd it covers nothing
+        polys = [[(0, 0), (n, n)] + pts(n // (1 + twice) - 2)] * (1 + twice)
+        lines = [[(-1, 1), (n + 1, 1)], [(1, -1), (1, n + 1)]] + [pts(6) for _ in range(5)]
+        for rule in ("nonzero", "evenodd"):
+            near, every = core._Fill(polys, rule), EveryEdge(polys, rule)
+            for line in lines:
+                assert core._clip_polyline(line, near) == core._clip_polyline(line, every), (run, rule, line, polys)
+
+
 def test_origin_and_stop():
     t = Capture()
     p = core.Plotter()
@@ -372,6 +393,7 @@ if __name__ == "__main__":
     test_only_one_path()
     test_estimate_and_timing()
     test_hide_lines()
+    test_fill_edges()
     test_origin_and_stop()
     test_raw_tracking()
     test_text_and_title_block()

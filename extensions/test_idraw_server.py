@@ -130,6 +130,94 @@ def open_svg():
     httpd.shutdown()
 
 
+def events(base):
+    """The events of a new connection to the server, as (kind, data)."""
+    with urllib.request.urlopen(base + "/api/events", timeout=5) as r:
+        while True:
+            kind, data, _ = [r.readline().decode() for _ in range(3)]
+            yield kind.split(": ")[1].strip(), json.loads(data[6:])
+
+
+def drawing_sent_when_changed():
+    """The strokes of the drawing go to a page again only when something about them changed."""
+    httpd = idraw_server.serve(os.path.join(HERE, "idraw_demo.svg"), sim=True, port=0, open_browser=False)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % httpd.server_address[1]
+    cmd = lambda c, **a: call(base + "/api/cmd", dict(a, cmd=c))
+    whole = lambda: call(base + "/api/snapshot")["strokes"]
+    snapshot = lambda page: next(data for kind, data in page if kind == "snapshot")
+    cmd("set_title_block", corner="br")
+    page = events(base)
+    first = snapshot(page)
+    n = sum(s["layer"] != first["tb_index"] for s in first["strokes"])
+    assert first["keep"] == 0 and first["strokes"] == whole() and n == 8, (first["keep"], n)
+    cmd("set_unit", unit="cm")
+    s = snapshot(page)                                       # only the title block, it shows the unit
+    assert s["keep"] == n and s["strokes"] and first["strokes"][:n] + s["strokes"] == whole(), s["keep"]
+    second = events(base)
+    s = snapshot(second)                                     # a page opened later has nothing to keep
+    assert s["keep"] == 0 and s["strokes"] == whole()
+    cmd("rotate", step=90)
+    for p in (page, second):
+        s = snapshot(p)
+        assert s["keep"] == 0 and s["strokes"] == whole()
+    cmd("set_title_block", corner="off")
+    s = snapshot(page)
+    assert s["keep"] == n and s["strokes"] == [] and len(whole()) == n
+    httpd.shutdown()
+
+
+def drawing_reused():
+    """A snapshot takes over the drawing of the last one until something about it changes. Requests run in
+    threads: a command that comes in while a snapshot is made must not leave an old drawing behind."""
+    s = idraw_server.Session(os.path.join(HERE, "tests", "A4-landscape-accuracy.svg"), sim=True)
+    placed = s.placed
+
+    def run(c, **args):
+        assert s.command(dict(args, cmd=c)) == {"ok": True}, (c, args)
+
+    def fresh():
+        s.drawn = None
+        for lyr in s.layers:
+            lyr.placed = None
+        return s.snapshot()
+    run("reset")
+    run("set_paper", w=420, h=297)
+    first = s.snapshot()["strokes"][0]
+    run("set_unit", unit="cm")
+    assert s.snapshot()["strokes"][0] is first
+    for name, do, undo in (("set_layer", {"index": 0, "enabled": False}, {"index": 0, "enabled": True}),
+                           ("set_placement", {"mode": "center"}, {"mode": "1:1"}),
+                           ("set_paper", {"w": 100, "h": 80}, {"w": 420, "h": 297}),
+                           ("load_test", {"name": "A4-landscape-line-width.svg"}, {"name": ""}),
+                           ("set_sorting", {"on": True}, {"on": False}),
+                           ("set_sorting", {"on": False}, {"on": True}),                # stays on: neighbours follow each other
+                           ("set_joining", {"on": True}, {"on": False}),
+                           ("set_joining", {"on": False}, {"on": True}),
+                           ("set_profile", {"line_width": 2}, {"line_width": 0.3}),     # more paths meet
+                           ("set_transform", {"scale": 0.5}, {"scale": 1}),
+                           ("rotate", {"step": 90}, {"step": -90})):
+        for early, quick in ((True, True), (True, False), (False, True), (False, False)):
+            def between():
+                s.placed = placed
+                if early:                                    # the command comes before the layers are placed, or after
+                    run(name, **do)
+                    return placed()
+                layers = placed()
+                run(name, **do)
+                return layers
+            s.drawn, s.placed = None, between
+            s.snapshot()
+            if not quick:                                    # undone after the next snapshot, or before
+                assert s.snapshot() == fresh(), (name, early)
+            run(name, **undo)
+            assert s.snapshot() == fresh(), (name, early, quick, "undone")
+    for d in ("M1 1V20M50 1V20M2 1V20", "M1 1V20M2 1V20M50 1V20"):      # the same when sorted, as in the file not
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="80mm" viewBox="0 0 100 80"><path d="%s"/></svg>' % d
+        assert s.open_svg("a.svg", base64.b64encode(svg.encode()).decode()) == {"ok": True}
+        assert s.snapshot() == fresh(), d
+
+
 def main():
     tmp = tempfile.TemporaryDirectory()   # empty settings: the user's file is never touched
     idraw_server.core.SETTINGS_FILE = os.path.join(tmp.name, "settings.json")
@@ -207,6 +295,8 @@ def main():
     assert "error" in call(base + "/api/cmd", {"cmd": "nonsense"})
     httpd.shutdown()
     open_svg()
+    drawing_sent_when_changed()
+    drawing_reused()
     print("ok")
 
 
