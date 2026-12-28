@@ -53,7 +53,6 @@ extensions/
   idraw_core.py              plotter logic: transport, state, plot run, SVG loading
   idraw_server.py            local HTTP server
   idraw_web.html             the web UI in one file
-  idraw_interactive.py/.inx  the former Inkscape extension, no longer needed
   idraw_demo.svg             example with three layers
   tests/                     test drawings for the Speed step
   test_idraw_*.py            tests

@@ -2,4 +2,3 @@ __pycache__/
 *.pyc
 .DS_Store
 extensions/idraw_interactive_settings.json
-extensions/idraw_interactive_last.svg
