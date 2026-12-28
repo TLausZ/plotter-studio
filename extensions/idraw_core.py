@@ -454,9 +454,19 @@ def load_svg(path, hiding=False, progress=None):
         svg.set("viewBox", "0 0 %.6f %.6f" % (w_in * 96, h_in * 96))
     sx, sy, ox, oy = plot_utils.vb_scale(svg.get("viewBox"), svg.get("preserveAspectRatio"), w_in, h_in)
     mat = simpletransform.parseTransform("scale(%.6E,%.6E) translate(%.6E,%.6E)" % (sx, sy, ox, oy))
-    # digest_params: [width, height (inch), scale x, y, layer selection (-2 = all), curve tolerance inch]
-    digest = digest_svg.DigestSVG(default_logging=False).process_svg(
-        svg, plot_warnings.PlotWarnings(), [w_in, h_in, sx, sy, -2, 0.002], mat)
+
+    def read(tol):
+        # digest_params: [width, height (inch), scale x, y, layer selection (-2 = all), curve tolerance inch]
+        return digest_svg.DigestSVG(default_logging=False).process_svg(
+            svg, plot_warnings.PlotWarnings(), [w_in, h_in, sx, sy, -2, tol], mat)
+    digest = read(0.002)
+    # Enlarged, the lines a curve became would show their corners: a drawing smaller than 200 mm is read
+    # again, as finely as one of 200 mm, if it has curves. Not below 1/100: the page scales by 100 at most,
+    # and with a tolerance of 0 (all of the drawing in one point) reading would never end.
+    x0, y0, x1, y1 = _box(s for lyr in digest.layers for p in lyr.paths for s in p.subpaths)
+    part = max(x1 - x0, y1 - y0) * 25.4 / 200
+    if part < 1 and svg.xpath("boolean(//@r | //@rx | //@ry | //@d[translate(., 'CcSsQqTtAa', '') != .])"):
+        digest = read(0.002 * max(part, 0.01))
     if hiding:
         items = [(p.subpaths, str(p.fill).lower() != "none", p.fill_rule, p.has_stroke())
                  for lyr in digest.layers for p in lyr.paths]

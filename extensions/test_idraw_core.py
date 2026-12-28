@@ -260,6 +260,31 @@ def test_load_svg_without_viewbox(tmp=None):
     assert (w, h) == (100, 50) and abs(pts[-1][0] - 50 * mm) < 1e-3 and abs(pts[-1][1] - 25 * mm) < 1e-3, pts
 
 
+def test_small_drawing_enlarged():
+    """The curves of a small drawing stay round when it is enlarged, also as a small part of a big page."""
+    import io
+
+    def load(page, shape):
+        return core.load_svg(io.StringIO('<svg xmlns="http://www.w3.org/2000/svg" width="%gmm" height="%gmm" '
+                                         'viewBox="0 0 %g %g">%s</svg>' % (page, page, page, page, shape)))[2]
+
+    def corners(page, r, scale):
+        """How many lines a circle on the page becomes on the paper; all of them lie within 0.02 mm of it."""
+        c, n = page / 2, set()
+        for shape in ('<circle cx="%g" cy="%g" r="%g"/>' % (c, c, r), '<ellipse cx="%g" cy="%g" rx="%g" ry="%g"/>' % (c, c, r, r),
+                      '<path d="M%g %ga%g %g 0 0 1 %g 0a%g %g 0 0 1 %g 0"/>' % (c - r, c, r, r, 2 * r, r, r, -2 * r)):
+            p = core.place(load(page, shape), (page, page), {"x": 0, "y": 0, "scale": scale, "rot": 0})[0].paths[0]
+            off = max(r * scale - math.dist(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), (c * scale, c * scale)) for a, b in zip(p, p[1:]))
+            assert off < 0.02, (page, r, scale, shape, off)
+            n.add(len(p) - 1)
+        return n
+    # 190 mm on the paper, drawn 5 mm small on a small and on a big page, and as large as on the paper
+    assert corners(6.35, 2.5, 38) == corners(297, 2.5, 38) == corners(200, 95, 1) == {192}
+    assert corners(900, 400, 1) == {384}        # a large drawing does not get coarser
+    # without any size: read as finely as the smallest drawing, not for ever
+    assert [len(p) for p in load(100, '<path d="M5 5C5 5 5 5 5 5"/>')[0].paths] == [2] and load(100, "") == []
+
+
 def test_place_and_tests():
     lyr = core.Layer("a", [[(0, 0), (297, 210)]])
     fit = core.place([lyr], (297, 210), core.preset("fit", (297, 210), (420, 297)))[0].paths[0]
@@ -446,6 +471,7 @@ if __name__ == "__main__":
     test_raw_tracking()
     test_text_and_title_block()
     test_load_svg_without_viewbox()
+    test_small_drawing_enlarged()
     test_place_and_tests()
     test_thin()
     test_rotate_and_align()

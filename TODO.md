@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: a small drawing stays round when it is enlarged: below 200 mm the curves are read as finely as in a drawing of 200 mm (an icon of 6 mm filling an A4 sheet: 0.01 instead of 0.66 mm beside the curve).
 - 28 Dec 2026: points that make no difference (at most 0.01 mm beside the line drawn) are left out: about half the commands for drawings with many points.
 - 28 Dec 2026: fixed: Fit to paper on a sheet no wider or higher than its margins (20 mm) gave a scale of 0 or below.
 - 28 Dec 2026: the parts of the original plugin that Plotter Studio does not use are gone: 77 files in idraw_deps instead of 586, 1 MB instead of 24 MB.
