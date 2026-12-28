@@ -13,6 +13,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | Check | What it verifies |
 |---|---|
 | stop_is_red_only_while_moving | Stop is quiet at rest and red while the machine moves, plots or waits, same size, never disabled, and stops a plot |
+| steps_in_messages_are_links | "step N" in the four messages that name a step opens it, by mouse and keyboard; the small window closes |
 | busy_lights_up_the_status | a command refused while the carriage moves lights up the status chip; a held key adds one line to the log |
 | nothing_is_silent_without_connection | without a connection every key, the console and every button that moves the machine show "Not connected"; the buttons are collected from the page, new ones are covered |
 | connect_and_home | disconnect, status chip, the "Not connected" window leaves step 1 free to click and closes on connecting, a held key logs once, connect to Simulation, home, position 0/0, pen unknown |

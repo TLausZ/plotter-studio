@@ -173,6 +173,7 @@ details#adj{margin:4px 0 8px} details#adj summary{display:flex;align-items:cente
 .progress i{position:absolute;left:0;top:0;bottom:0;background:var(--md-primary);border-radius:2px;width:0;transition:width .2s}
 .gain{font:400 12px/16px var(--f-mono);color:var(--md-on-surface-variant);background:none;border:0;padding:8px 4px;margin-left:-8px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .pop{position:fixed;inset:auto;margin:0;padding:12px 16px;border:1px solid var(--md-outline);border-radius:12px;background:#FFFFFF;color:var(--md-on-surface);box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.link{padding:0;border:0;background:none;font:inherit;color:inherit;text-decoration:underline;text-underline-offset:2px;cursor:pointer} .link:hover{text-decoration-thickness:2px} .link:focus-visible{outline:2px solid var(--md-primary);outline-offset:2px;border-radius:2px}
 .pop p{margin:0 0 4px;font:500 12px/16px var(--f)} .pop dl{display:grid;grid-template-columns:auto auto;gap:2px 16px;margin:0;font:400 12px/16px var(--f-mono)} .pop dd{margin:0;text-align:right}
 .msg{padding:12px 16px;border-radius:12px;background:#FFFFFF;border-left:4px solid var(--md-amber);margin-bottom:16px}
 
@@ -238,7 +239,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
 </header>
 <div id="sortPop" class="pop" popover></div>
 <div id="rangePop" class="pop" popover role="status"></div>
-<div id="connPop" class="pop" popover role="alert"><p>Not connected</p>Choose the port and click Connect in step 1 first.</div>
+<div id="connPop" class="pop" popover role="alert"><p>Not connected</p>Choose the port and click Connect in <button class="link" data-goto="0">step 1</button> first.</div>
 <dialog id="delDlg" class="dialog">
   <h3>Delete this profile?</h3>
   <p><b id="delText"></b> with its heights, feed rates and pen width is removed for good. The profile Default is used afterwards.</p>
@@ -513,7 +514,7 @@ function renderPanel() {
     h = hdr('Plot', `${S.svg_name} · page ${size(S.page)} · paper ${size(S.paper)}`)
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>
         ${adjustHtml()}
-        ${st.origin_set ? '' : '<div class="msg">Origin not set. Go to step 2, or plot from the current position.</div>'}${outsideMsg()}`)
+        ${st.origin_set ? '' : `<div class="msg">Origin not set. Go to ${stepLink(1)}, or plot from the current position.</div>`}${outsideMsg()}`)
       + grp('Layers', `<div class="row"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label>${sortHtml()}</div>
         <table class="layers"><tr><th>Plot</th><th>Pause before</th><th>Layer · paths</th></tr>${rows || '<tr><td colspan="3">No layers. Open an SVG with paths.</td></tr>'}</table>`)
       + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">${icon('origin')}</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
@@ -589,7 +590,7 @@ function outsideMsg() {
   const n = S.strokes.length;
   let t = S.beyond ? `${S.beyond} of ${n} paths exceed the machine travel; the firmware stops at its limit. ` : '';
   if (S.outside) t += `${S.outside} of ${n} paths leave the sheet (amber on the board). `;
-  return `<div class="msg">${t}Change the sheet in step 2 or the placement, move the origin, or plot anyway.</div>`;
+  return `<div class="msg">${t}Change the sheet in ${stepLink(1, 'fmt')} or the placement, move the origin, or plot anyway.</div>`;
 }
 function wireResume() {
   const hb = $('hiding'); if (hb) hb.onchange = () => cmd('set_hiding', {on: hb.checked});
@@ -707,6 +708,13 @@ const TB_LINKS = {
   PEN: ['Change the pen width or the profile (step 3)', () => goField(2, 'line_width')],
   FEED: ['Change the feed rates (step 3)', () => goField(2, 'feed_draw')],
   FILE: ['Open another drawing', () => $('openBtn').click()]};
+// "step 2" in a message is a link to it, with a field to focus if there is one
+const stepLink = (i, field) => `<button class="link" data-goto="${i}"${field ? ` data-field="${field}"` : ''}>step ${i + 1}</button>`;
+document.addEventListener('click', e => {
+  const b = e.target.closest?.('.link[data-goto]'); if (!b) return;
+  b.closest('.pop')?.hidePopover();
+  if (b.dataset.field) goField(+b.dataset.goto, b.dataset.field); else showStep(+b.dataset.goto);
+});
 function goField(i, id) { showStep(i); const e = $(id); e.focus(); if (e.select) e.select(); }
 let fitMachine = false;   // false: view fits the paper; true: view fits the machine travel
 $('zoom').oninput = e => { zoomIdx = +e.target.value; $('zoomlbl').textContent = ZOOM[zoomIdx] + '×'; if (zoomIdx <= 2) panX = panY = 0; renderPreview(); };
@@ -957,7 +965,7 @@ $('fitseg').querySelectorAll('button').forEach(b => b.onclick = () => {
   const machine = b.dataset.fit === 'machine', p = $('rangePop');
   if (machine && !S.state.bounds_known) {        // greyed out, but a click or tap says why
     const r = $('fitseg').getBoundingClientRect();
-    p.innerHTML = `<p>Travel range unknown</p>${S.state.connected ? 'Click Home in step 1 first.' : 'Connect and click Home in step 1 first.'}`;
+    p.innerHTML = `<p>Travel range unknown</p>${S.state.connected ? 'Click' : 'Connect and click'} Home in ${stepLink(0)} first.`;
     p.style.top = r.bottom + 4 + 'px'; p.style.right = innerWidth - r.right + 'px';
     return p.showPopover();
   }

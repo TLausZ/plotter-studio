@@ -179,6 +179,42 @@ def check_stop_is_red_only_while_moving(page):
     wait_idle(page)
 
 
+def check_steps_in_messages_are_links(page):
+    """"step 2" in a message opens the step: origin not set, outside the sheet (with the format focused), not connected, range unknown."""
+    active = lambda i: expect(page.locator("#steps li").nth(i)).to_have_class(re.compile("active"))
+    wait_idle(page)
+    page.evaluate("() => cmd('disconnect')")
+    expect(page.locator("#status")).to_have_text("disconnected")
+    tab(page, 1)
+    page.keyboard.press("ArrowRight")
+    page.click("#connPop .link")
+    active(0)
+    expect(page.locator("#connPop")).to_be_hidden()
+    page.evaluate("() => cmd('connect', {port: 'Simulation'})")
+    expect(page.locator("#status")).to_have_text("ready")
+    page.evaluate("() => cmd('release_motors')")
+    page.wait_for_function("() => !S.state.bounds_known && !S.state.origin_set")
+    wait_idle(page)
+    tab(page, 3)
+    page.locator(".msg", has_text="Origin not set").locator(".link").click()
+    active(1)
+    page.locator("button[data-fit=machine]").click(force=True)
+    page.click("#rangePop .link")
+    active(0)
+    expect(page.locator("#rangePop")).to_be_hidden()
+    tab(page, 3)
+    page.evaluate("() => cmd('move_by', {dx: 2000, dy: 0})")
+    msg = page.locator(".msg", has_text="leave the sheet")
+    msg.locator(".link").focus()
+    page.keyboard.press("Enter")                                # by keyboard too
+    active(1)
+    expect(page.locator("#fmt")).to_be_focused()
+    assert "<" not in page.evaluate("() => outsideMsg().replace(/<[^>]+>/g, '')")   # the dialog keeps plain text
+    page.evaluate("() => cmd('set_placement', {mode: '1:1'})")
+    page.evaluate("() => { document.activeElement.blur(); return cmd('home'); }")
+    wait_idle(page)
+
+
 def check_busy_lights_up_the_status(page):
     """A key pressed while the carriage still moves: the status chip lights up, a held key adds one line to the log."""
     lit = "() => $('status').getAnimations().some(a => a.id === 'busy')"
@@ -1247,7 +1283,7 @@ def check_drag_drawing(page):
     page.wait_for_function("(x) => S.placement === '1:1' && Math.abs(S.content[0] - x) < 0.01", arg=c0[0])
 
 
-CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
+CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
