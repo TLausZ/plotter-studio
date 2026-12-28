@@ -210,6 +210,8 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
   <div class="seg small" id="units">
     <button class="btn" data-unit="mm">mm</button><button class="btn" data-unit="cm">cm</button><button class="btn" data-unit="in">in</button>
   </div>
+  <button class="btn outlined" id="openBtn" title="Open a drawing, or the same file again after a change">Open SVG</button>
+  <input type="file" id="openFile" accept=".svg,image/svg+xml" aria-label="SVG file" hidden>
   <button class="btn text" id="resetBtn" title="Back to the defaults">Reset</button>
   <button class="btn danger" id="stop" title="Stop after the current line (Esc)">Stop</button>
 </header>
@@ -306,8 +308,8 @@ function busyOff() {
 }
 $('busyDlg').addEventListener('cancel', e => e.preventDefault());   // Esc does not hide work in progress
 const SNAP_CMDS = ['set_paper', 'set_placement', 'set_layer', 'load_profile', 'set_unit', 'set_pos_mode', 'connect', 'disconnect', 'set_model',
-  'set_title_block', 'save_profile', 'reset', 'load_test', 'set_hiding', 'set_transform', 'move_by', 'rotate', 'align'];   // as in idraw_server.py
-const busyTitle = (name, args) => name === 'load_test' ? 'Loading ' + (args.name || S.svg_name)
+  'set_title_block', 'save_profile', 'reset', 'load_test', 'open_svg', 'set_hiding', 'set_transform', 'move_by', 'rotate', 'align'];   // as in idraw_server.py
+const busyTitle = (name, args) => name === 'load_test' || name === 'open_svg' ? 'Loading ' + (args.name || S.svg_name)
   : name === 'set_hiding' ? (args.on ? 'Removing hidden lines' : 'Loading all lines') : 'Working';
 async function cmd(name, args) {
   args = args || {};
@@ -317,9 +319,9 @@ async function cmd(name, args) {
     const r = await fetch('/api/cmd', {method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify(Object.assign({cmd:name}, args))});
     const j = await r.json();
-    if (j.error) logLine('! ' + j.error);
     // the server sends the snapshot before it answers, but on another connection: wait until it is drawn
     if (SNAP_CMDS.includes(name) && snaps === s0) await new Promise(res => { snapWait = res; setTimeout(res, 30000); });
+    if (j.error) logLine('! ' + j.error);   // after the snapshot, which writes the log again
     return j;
   } finally { busyOff(); }
 }
@@ -681,6 +683,15 @@ const REF = [
 // reset: server settings back to the defaults, browser storage cleared, page reloaded
 $('outCancel').onclick = () => $('outDlg').close();
 $('outGo').onclick = () => { $('outDlg').close(); cmd('plot'); };
+$('openBtn').onclick = () => { $('openBtn').blur(); $('openFile').click(); };   // no focus left: Space moves the pen
+$('openFile').onchange = () => {
+  const f = $('openFile').files[0]; if (!f) return;
+  const rd = new FileReader();   // base64, so the file keeps its own encoding
+  rd.onload = () => cmd('open_svg', {name: f.name, data: rd.result.split(',')[1] || ''});
+  rd.onerror = () => logLine('! Cannot read ' + f.name);
+  rd.readAsDataURL(f);
+  $('openFile').value = '';      // the same file again fires change again
+};
 $('resetBtn').onclick = () => $('resetDlg').showModal();
 $('resetCancel').onclick = () => $('resetDlg').close();
 $('resetGo').onclick = async () => { keepView = false; await cmd('reset'); try { localStorage.clear(); } catch (e) {} location.reload(); };

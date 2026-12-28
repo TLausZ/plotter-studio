@@ -16,7 +16,7 @@ docs/tests/<name>.png (MANUAL.md, "Test drawings"):
 
 docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element):
     Crops of single elements at device scale 2, on the demo drawing, A4 landscape, 1:1, iDraw A4,
-    connected and homed: app-bar (status to Stop), placement (Position, scale, rotation unfolded),
+    connected and homed: app-bar (status to Stop), open-svg, placement (Position, scale, rotation unfolded),
     layers, run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     pause-dialog (before "!2 Detail red"), board-tools (corner button and
     zoom), sheet-machine, splitter, command-reference,
@@ -153,6 +153,7 @@ def ui_crops(page):
     expect(page.locator("#penlbl")).to_have_text("pen up")
 
     shot("app-bar", clip=around([page.locator("#status").bounding_box(), page.locator("#stop").bounding_box()]))
+    shot("open-svg", page.locator("#openBtn"))
     shot("board-tools", page.locator(".board .tools"))
     shot("sheet-machine", page.locator("#fitseg"))
     sp = page.locator("#splitter").bounding_box()

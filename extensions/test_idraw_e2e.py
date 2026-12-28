@@ -378,6 +378,34 @@ def check_test_drawing_dropdown(page):
     expect(page.locator("#panel tr", has_text="1 Frame")).to_have_count(1)
 
 
+def check_open_svg(page):
+    """Open SVG in the app bar: a picked file replaces the document, the same file again brings its
+    changes, a broken file leaves the drawing alone and says so in the log."""
+    with open(os.path.join(HERE, "idraw_demo.svg"), encoding="utf-8") as f:
+        demo = f.read()
+    def pick(path):
+        with page.expect_file_chooser() as fc:
+            page.click("#openBtn")
+        with page.expect_response(lambda r: "/api/cmd" in r.url):
+            fc.value.set_files(path)
+    header = page.evaluate("() => { const h = document.querySelector('header'); return [h.scrollWidth, h.clientWidth]; }")
+    assert header[0] <= header[1], header
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "mine.svg")
+        for layer in ("First", "Second"):                  # same file, changed in between
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(demo.replace("1 Frame", layer))
+            pick(path)
+            page.wait_for_function("n => S.svg_name === 'mine.svg' && S.layers[0].name === n", arg=layer)
+        with open(path, "w") as f:
+            f.write("<svg")
+        pick(path)
+        expect(page.locator("#log")).to_contain_text("! Cannot read mine.svg")
+        assert page.evaluate("() => S.layers[0].name") == "Second"
+    pick(os.path.join(HERE, "idraw_demo.svg"))             # the other checks expect the demo
+    page.wait_for_function("() => S.svg_name === 'idraw_demo.svg' && S.layers[0].name === '1 Frame'")
+
+
 def check_outside_sheet_warning(page):
     """A4 drawing at 1:1 on A6: amber paths, a notice in the Plot step, Start plot asks first."""
     tab(page, 1)
@@ -729,7 +757,7 @@ def check_drag_drawing(page):
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_units,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
-          check_plot_with_pause, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown,
+          check_plot_with_pause, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_view_survives_reload, check_hidden_lines, check_placement_adjust, check_drag_drawing]
 

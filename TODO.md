@@ -6,7 +6,6 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 - Hardware test on the plotter (iDraw A1): homing direction, axis signs, `$SLP` behaviour, `G92` after releasing motors.
 - Test realtime commands (`!`, `~`, `?` during a move, `$J=`); if they work, make Stop immediate.
-- Copy the five files into Inkscape's extension folder and launch from the menu.
 
 ## Ideas
 

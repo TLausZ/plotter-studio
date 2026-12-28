@@ -12,12 +12,12 @@
   ░▒▓████████  ███████║   ██║   ╚██████╔╝██████╔╝██║╚██████╔╝
 ░▒▓██████████  ╚══════╝   ╚═╝    ╚═════╝ ╚═════╝ ╚═╝ ╚═════╝
 
-  ╞════ pen plotter control for Inkscape ════╡
+  ╞════ pen plotter control ════╡
 ```
 
 # Plotter Studio
 
-Pen plotter control for Inkscape with a local web UI. Built for the UUNA TEK iDraw; AxiDraw and plain GRBL plotters are supported but untested. Five steps: Connect, Paper, Pen, Speed, Plot. Runs without a device in a simulator, and on an iPad in the same network.
+Pen plotter control with a local web UI, for SVG drawings from any program. Built for the UUNA TEK iDraw; AxiDraw and plain GRBL plotters are supported but untested. Five steps: Connect, Paper, Pen, Speed, Plot. Runs without a device in a simulator, and on an iPad in the same network.
 
 **Alpha.** Everything runs in the simulator, nothing has run on a real plotter yet. Have a plotter? Try it and tell us how it went in [issue #1](https://github.com/TLausZ/plotter-studio/issues/1); a note like "homing went to the wrong corner" already helps. Bug reports, pull requests and other plotters are welcome.
 
@@ -27,30 +27,25 @@ How to use it: [MANUAL.md](MANUAL.md), online at [tlausz.github.io/plotter-studi
 
 ## Running
 
-Without a device:
+Needs Python 3.8 or newer with lxml (`python3 -m pip install lxml`).
+
+On a Mac, double-click `Plotter Studio.command`. The browser opens; load a drawing with Open SVG in the app bar. For a try without a device, connect to the port "Simulation".
+
+From a terminal, on any system:
 
 ```
 cd extensions
-/usr/local/bin/python3 idraw_server.py idraw_demo.svg --sim
+python3 idraw_server.py idraw_demo.svg --sim
 ```
 
-The browser opens at `http://127.0.0.1:8765/`. Other options are `--port N`, `--no-browser` and `--lan` for the iPad. Needs Python 3.8 or newer with lxml. With `--lan` anyone on the network can move the plotter, there is no login.
-
-In Inkscape, copy the five files into the extension folder:
-
-```
-cp extensions/idraw_core.py extensions/idraw_server.py extensions/idraw_web.html \
-   extensions/idraw_interactive.py extensions/idraw_interactive.inx \
-   ~/Library/Application\ Support/org.inkscape.Inkscape/config/inkscape/extensions/
-```
-
-Restart Inkscape, then Extensions > Plotter > Plotter Studio. After changing the drawing, close the browser tab and run the extension again.
+The page is at `http://127.0.0.1:8765/`, or on the next free port up to 8769. The drawing is optional. Other options are `--port N`, `--no-browser` and `--lan` for the iPad. With `--lan` anyone on the network can move the plotter, there is no login.
 
 Tests: `python3 test_idraw_core.py`, `test_idraw_server.py` and `test_idraw_e2e.py` in `extensions/`, each prints `ok`. More in [TESTING.md](TESTING.md).
 
 ## Files
 
 ```
+Plotter Studio.command       start file for the Mac
 MANUAL.md, DESIGN.md, TESTING.md, TODO.md
 iDraw Extension Analysis 2026-09-02.md   the original plugin and the firmware commands
 docs/                        pictures for the manual; make_screenshots.py makes them again
@@ -58,7 +53,7 @@ extensions/
   idraw_core.py              plotter logic: transport, state, plot run, SVG loading
   idraw_server.py            local HTTP server
   idraw_web.html             the web UI in one file
-  idraw_interactive.py/.inx  Inkscape entry point and menu entry
+  idraw_interactive.py/.inx  the former Inkscape extension, no longer needed
   idraw_demo.svg             example with three layers
   tests/                     test drawings for the Speed step
   test_idraw_*.py            tests

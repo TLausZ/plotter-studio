@@ -19,7 +19,8 @@ pen_down, pen_toggle, nudge_z(delta), set_origin, release_motors, lock_motors,
 motors_off, frame(kind=paper|drawing), test(name), test_stroke, cycle, plot, stop,
 resume, set_profile(fields), load_profile(name), save_profile(name), set_paper(w,h,
 name,orient), set_pos_mode(mode), set_placement(mode: 1:1|center|fit), set_layer(index,enabled,pause),
-set_model(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|next; next = the corner button), load_test(name from tests/, "" = the document), reset.
+set_model(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|next; next = the corner button), load_test(name from tests/, "" = the document), reset,
+open_svg(name, data: the file in base64; replaces the document, a file that cannot be read changes nothing).
     plot takes an optional "start" (stroke index) to resume or replot from that path, and an
     optional "end" (stroke index to stop before; start + 1 plots only that path, without layer pauses).
     set_hiding(on): hidden-line removal, lines behind filled shapes are dropped on load.
@@ -33,12 +34,17 @@ Session.run(), i.e. the plotter's worker thread. Settings persist in
 idraw_interactive_settings.json (see idraw_core).
 """
 
+import base64
 import collections
+import errno
 import json
 import os
 import queue
+import re
 import sys
+import tempfile
 import threading
+import unicodedata
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -78,7 +84,8 @@ class Session:
         self.log = collections.deque(maxlen=300)
         self.progress = None
         self.pause_layer = None
-        self.svg_path = svg_path            # the document handed over by Inkscape (or the CLI)
+        self.svg_path = svg_path            # the document: from the command line or open_svg
+        self.upload_dir = tempfile.TemporaryDirectory()   # files from open_svg, gone when the server ends
         self.test_file = ""                 # name of the test drawing from tests/ shown instead, or ""
         if svg_path:
             self.load_svg(svg_path)
@@ -134,6 +141,37 @@ class Session:
             self.layers = []
             self.svg_name = os.path.basename(path)
             self.svg_error = str(err)
+
+    def reload(self):
+        """Load the current drawing again: the test drawing, the document, or nothing."""
+        path = os.path.join(self.TESTS_DIR, self.test_file) if self.test_file else self.svg_path
+        if path:
+            self.load_svg(path)
+        else:
+            self.layers, self.svg_name, self.svg_error = [], "(no SVG)", None
+
+    def open_svg(self, name, data):
+        """A file picked in the browser becomes the document. If it cannot be read, the drawing stays."""
+        # the name comes from the browser and is shown in the page: no path, no markup
+        name = unicodedata.normalize("NFC", str(name)).replace("\\", "/").rsplit("/", 1)[-1]
+        name = re.sub(r"[^\w .()+-]", "_", name)[-80:]
+        if not name.lower().endswith(".svg"):
+            return {"error": "Not an SVG file: %s" % name}
+        try:
+            raw = base64.b64decode(data, validate=True)
+        except (TypeError, ValueError):
+            return {"error": "Bad file data."}
+        path = os.path.join(tempfile.mkdtemp(dir=self.upload_dir.name), name)
+        with open(path, "wb") as f:
+            f.write(raw)
+        before = self.page, self.layers, self.svg_name, self.svg_error
+        self.load_svg(path)
+        if self.svg_error:
+            err = self.svg_error
+            self.page, self.layers, self.svg_name, self.svg_error = before
+            return {"error": "Cannot read %s: %s" % (name, err)}
+        self.svg_path, self.test_file, self.progress = path, "", None
+        return {"ok": True}
 
     TESTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests")
 
@@ -431,7 +469,7 @@ class Session:
             # the drawing is loaded again: clipping needs the fills, which the layers no longer have
             self.hiding = bool(a.get("on"))
             self.progress = None
-            self.load_svg(os.path.join(self.TESTS_DIR, self.test_file) if self.test_file else self.svg_path)
+            self.reload()
             self.save()
             return {"ok": True}
         if cmd == "load_test":
@@ -441,13 +479,12 @@ class Session:
                 return {"error": "Unknown test drawing."}
             self.test_file = name
             self.progress = None                 # the old plot's progress belongs to the old drawing
-            if name:
-                self.load_svg(os.path.join(self.TESTS_DIR, name))
-            elif self.svg_path:
-                self.load_svg(self.svg_path)
-            else:
-                self.layers, self.svg_name = [], "(no SVG)"
+            self.reload()
             return {"ok": True}
+        if cmd == "open_svg":
+            if p.busy:
+                return {"error": "Busy: wait for the current operation or press Stop."}
+            return self.open_svg(a.get("name", ""), a.get("data"))
         if cmd == "set_title_block":
             corner = a.get("corner")
             if corner == "next":    # the corner button: br, bl, tl, tr, off; from off back to tb_last
@@ -565,15 +602,15 @@ class Handler(BaseHTTPRequestHandler):
         # settings commands change what the preview shows; push a fresh snapshot
         if args.get("cmd") in ("set_paper", "set_placement", "set_layer", "load_profile",
                                "set_unit", "set_pos_mode", "connect", "disconnect", "set_model",
-                               "set_title_block", "save_profile", "reset", "load_test", "set_hiding",
+                               "set_title_block", "save_profile", "reset", "load_test", "open_svg", "set_hiding",
                                "set_transform", "move_by", "rotate", "align"):
             self.session.broadcast("snapshot", self.session.snapshot())
         self._json(result)
 
 
 def serve(svg_path=None, sim=False, port=8765, lan=False, open_browser=True):
+    httpd = ThreadingHTTPServer(("0.0.0.0" if lan else "127.0.0.1", port), Handler)   # first: fails if the port is taken
     Handler.session = Session(svg_path, sim)
-    httpd = ThreadingHTTPServer(("0.0.0.0" if lan else "127.0.0.1", port), Handler)
     url = "http://127.0.0.1:%d/" % httpd.server_address[1]
     print("Plotter Studio at %s" % url)
     if lan:
@@ -590,11 +627,18 @@ def serve(svg_path=None, sim=False, port=8765, lan=False, open_browser=True):
 
 def main(argv):
     svgs = [a for a in argv[1:] if a.lower().endswith(".svg")]
-    port = 8765
-    if "--port" in argv:
-        port = int(argv[argv.index("--port") + 1])
-    httpd = serve(svgs[0] if svgs else None, sim="--sim" in argv, port=port,
-                  lan="--lan" in argv, open_browser="--no-browser" not in argv)
+    # without --port the next free one from 8765 on; Plotter Studio.command looks through the same ports
+    ports = [int(argv[argv.index("--port") + 1])] if "--port" in argv else range(8765, 8770)
+    for port in ports:
+        try:
+            httpd = serve(svgs[0] if svgs else None, sim="--sim" in argv, port=port,
+                          lan="--lan" in argv, open_browser="--no-browser" not in argv)
+            break
+        except OSError as err:
+            if err.errno != errno.EADDRINUSE:
+                raise
+    else:
+        sys.exit("Port %s is in use. Choose another one with --port N." % ", ".join(map(str, ports)))
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:

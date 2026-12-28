@@ -1,4 +1,5 @@
 """Self-test for idraw_server: python3 test_idraw_server.py (uses the simulator, no browser)."""
+import base64
 import json
 import os
 import tempfile
@@ -26,6 +27,41 @@ def wait_idle(base, limit=60):
             return st
         time.sleep(0.05)
     raise AssertionError("server stayed busy")
+
+
+def open_svg():
+    """Start without a drawing (double-click start), then open files from the browser."""
+    httpd = idraw_server.serve(None, sim=True, port=0, open_browser=False)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = "http://127.0.0.1:%d" % httpd.server_address[1]
+    cmd = lambda c, **a: call(base + "/api/cmd", dict(a, cmd=c))
+    snap = lambda: call(base + "/api/snapshot")
+    layers = lambda: [l["name"] for l in snap()["layers"]]
+    send = lambda name, raw: cmd("open_svg", name=name, data=base64.b64encode(raw).decode())
+    with open(os.path.join(HERE, "idraw_demo.svg"), "rb") as f:
+        demo = f.read()
+    cmd("set_title_block", corner="off")
+    for on in (True, False):
+        assert cmd("set_hiding", on=on) == {"ok": True}      # nothing loaded: no crash
+    assert snap()["svg_name"] == "(no SVG)" and snap()["doc_name"] == ""
+    assert send("../a/Zu\u0308rich<b>.svg", demo) == {"ok": True}
+    assert snap()["svg_name"] == snap()["doc_name"] == "Z\u00fcrich_b_.svg", snap()["svg_name"]
+    assert layers()[:2] == ["1 Frame", "!2 Detail red"]
+    assert "error" in send("broken.svg", b"<svg") and "error" in send("x.txt", demo)
+    assert "error" in cmd("open_svg", name="x.svg", data="***") and "error" in cmd("open_svg", name="x.svg")
+    assert layers()[0] == "1 Frame" and snap()["svg_error"] is None      # the drawing stays
+    test = snap()["test_files"][0]
+    assert cmd("load_test", name=test) == {"ok": True} and snap()["svg_name"] == test
+    assert cmd("load_test", name="") == {"ok": True} and layers()[0] == "1 Frame"
+    assert cmd("load_test", name=test) == {"ok": True}
+    assert send("Z\u00fcrich_b_.svg", demo.replace(b"1 Frame", b"1 Changed")) == {"ok": True}   # same name, new content
+    assert snap()["test_file"] == "" and layers()[0] == "1 Changed"
+    assert cmd("set_hiding", on=True) == {"ok": True} and layers()[0] == "1 Changed"
+    assert cmd("set_hiding", on=False) == {"ok": True}
+    assert cmd("connect", port="Simulation") == {"ok": True} and cmd("home") == {"ok": True}
+    assert "error" in send("busy.svg", demo)                 # not while the machine moves
+    wait_idle(base)
+    httpd.shutdown()
 
 
 def main():
@@ -104,6 +140,7 @@ def main():
     assert call(base + "/api/snapshot")["time_factor"] == 1.2
     assert "error" in call(base + "/api/cmd", {"cmd": "nonsense"})
     httpd.shutdown()
+    open_svg()
     print("ok")
 
 

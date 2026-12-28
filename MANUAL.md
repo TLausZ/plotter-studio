@@ -1,43 +1,56 @@
 # Plotter Studio manual
 
-How to use Plotter Studio, from the Inkscape menu to a finished plot. For the code, see [README.md](README.md).
+How to use Plotter Studio, from the SVG file to a finished plot. For the code, see [README.md](README.md).
 
 Plotter Studio is an alpha. Only the simulator has been run so far. On a real plotter, start with small moves and keep a hand near the Stop button.
 
 ## Install
 
-Copy the five files from `extensions/` into Inkscape's extension folder (on macOS `~/Library/Application Support/org.inkscape.Inkscape/config/inkscape/extensions/`):
+Plotter Studio needs Python 3.8 or newer and the package lxml:
 
 ```
-idraw_core.py  idraw_server.py  idraw_web.html  idraw_interactive.py  idraw_interactive.inx
+python3 -m pip install lxml
 ```
 
-The original "iDraw 2.0 Control" by UUNA TEK has to be in the same folder, because Plotter Studio reads SVGs with its code from `idraw_deps/`. Restart Inkscape.
+Keep the project folder together: the start file and the server find everything else next to them.
 
 ## Start
 
-Open a document in Inkscape and choose Extensions > Plotter > Plotter Studio. The dialog has two options:
+On a Mac, double-click `Plotter Studio.command`. A Terminal window opens with the server, and the page opens in the browser. If Plotter Studio is already running, a second double-click only opens the page again. Closing the Terminal window ends the server and a running plot, so leave it open until the plot is done.
 
-- Simulation: no device needed. The simulator answers like a plotter and runs four times faster than real time.
-- Allow other devices on the network: the page can also be opened from an iPad or another computer in the same network. The address is printed by the server. Anyone on the network can then move the plotter; there is no password.
+If macOS refuses to open the file because it was downloaded, allow it once in System Settings under Privacy & Security.
 
-The extension returns at once and opens the page in the browser. Inkscape stays usable and the document is not changed. To plot a changed drawing, close the browser tab and run the extension again.
-
-Without Inkscape, from a terminal in `extensions/`:
+From a terminal, on any system:
 
 ```
-python3 idraw_server.py drawing.svg --sim
+cd extensions
+python3 idraw_server.py
 ```
 
-Further options: `--port N`, `--lan` (other devices), `--no-browser`.
+A file name behind it opens that drawing at once. Further options:
+
+- `--sim`: start with the simulator selected. It answers like a plotter and runs four times faster than real time.
+- `--lan`: the page can also be opened from an iPad or another computer in the same network; the server prints the address. Anyone on the network can then move the plotter, there is no password.
+- `--port N`: a fixed port. Without it the server takes 8765, or the next free one up to 8769.
+- `--no-browser`: do not open the page.
+
+The start file takes the same options when it is run from a terminal.
+
+## Open a drawing
+
+<img src="docs/ui/open-svg.png" alt="Open SVG button in the app bar" width="106">
+
+Open SVG in the app bar loads an SVG file from any drawing program, also from the iPad. After a change to the drawing, save it and open the same file again. The file needs a page size in mm or inches. Convert text to paths before saving; text and images are left out.
+
+A file that cannot be read leaves the current drawing in place, and the log says why. While the plotter moves, no file can be opened.
 
 ## The page
 
 The board on the left shows the sheet, the drawing and the carriage. Below it is the log with the console. On the right are the five steps, 1 Connect to 5 Plot. The tabs can be used in any order; a tick marks the steps that are done.
 
-The app bar at the top shows the status (ready, moving, plotting, paused), the position, the pen state, the unit switch (mm, cm, in), Reset and a red Stop.
+The app bar at the top shows the status (ready, moving, plotting, paused), the position, the pen state, the unit switch (mm, cm, in), Open SVG, Reset and a red Stop.
 
-<img src="docs/ui/app-bar.png" alt="App bar: status Ready, position X 0.0 Y 0.0 mm, pen up, unit switch with mm selected, Reset, red Stop" width="600">
+<img src="docs/ui/app-bar.png" alt="App bar: status Ready, position X 0.0 Y 0.0 mm, pen up, unit switch with mm selected, Open SVG, Reset, red Stop" width="600">
 
 ## The five steps
 
