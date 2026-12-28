@@ -48,7 +48,7 @@ Tests: `python3 test_idraw_core.py`, `test_idraw_gcode.py`, `test_idraw_server.p
 Plotter Studio.command       start file for the Mac
 MANUAL.md, DESIGN.md, TESTING.md, TODO.md
 iDraw Extension Analysis 2026-09-02.md   the original plugin and the firmware commands
-docs/                        pictures for the manual; make_screenshots.py makes them again
+docs/                        pictures for the manual; make_screenshots.py makes them again, make_animation.py the animation
 extensions/
   idraw_core.py              plotter logic: transport, state, plot run, SVG loading
   idraw_server.py            local HTTP server
