@@ -173,7 +173,7 @@ def ui_crops(page):
     select(page, "#testFile", "A4-landscape-accuracy.svg")
     tab(page, 4)
     page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
-    page.click("#sortGain")
+    page.evaluate("() => $('sortGain').click()")                # as a tap: shot() moves the mouse away
     shot("sort-result", clip=around([page.locator(s).bounding_box() for s in ("#hiding", "#sortGain", "#sortPop")]))
     page.mouse.click(5, 5)
     tab(page, 3)

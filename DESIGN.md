@@ -183,7 +183,7 @@ Used in code, comments and conversation.
 - Console: below the board, a bottom sheet made of the log and, under a divider, the input line with the ? button that opens the command reference dialog.
 - Side column: the right column, made of the step tabs (1 Connect to 5 Plot), and the step panel with the current step's groups. Steps are switched with the tabs only.
 - Pause dialog: shown before a `!` layer and after Pause in the Run group, on every open page.
-- Sort number: the plot time Sort paths saves, small and muted beside its box, dotted underline; a click opens a popover with the travel in both orders, a click beside closes it. Results of a setting stand beside the setting like this, not in a dialog or an extra line.
+- Sort number: the pen-up travel Sort paths saves, small and muted beside its box, dotted underline; pointing at it (mouse) or tapping it opens a popover with the travel in both orders and the time saved. Results of a setting stand beside the setting like this, not in a dialog or an extra line.
 - Busy dialog: shown when a command takes longer than 300 ms (loading a drawing, hidden-line removal) and when a large snapshot is drawn; it closes once the board shows the result. Spinner on the left, the action as headline, the seconds elapsed below in monospace. No buttons, Esc does not close it.
 
 ### Arrangement
