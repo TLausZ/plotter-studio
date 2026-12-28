@@ -28,6 +28,13 @@ class DeadSerial:
         pass
 
 
+def distance(q, a, b):
+    """Distance of the point q from the line between a and b."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    t = max(0, min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / (dx * dx + dy * dy or 1)))
+    return math.dist(q, (a[0] + t * dx, a[1] + t * dy))
+
+
 def test_link_lost():
     core.REPLY_SLACK = 0.05
     t = core.SerialTransport("dead")
@@ -266,6 +273,46 @@ def test_place_and_tests():
     assert abs(core.path_length([(0, 0), (3, 4)]) - 5) < 1e-9
 
 
+def test_thin():
+    """Points are left out only where the line drawn instead passes them within the tolerance."""
+    import random
+    rnd = random.Random(5)
+
+    def check(p, longest=5.0):
+        p = [(x, y) for x, y in p]                          # points of their own: found again with "is"
+        got, i = core.thin(p, 0.01, longest), 0
+        assert got[0] is p[0] and got[-1] is p[-1] and len(got) >= 2, p
+        for a, b in zip(got, got[1:]):
+            j = next(j for j in range(i + 1, len(p)) if p[j] is b)
+            assert all(distance(q, a, b) <= 0.01 + 1e-9 for q in p[i + 1:j]), (p, i, j)
+            # longer only if the drawing itself has a longer line there: nothing but points on top of a went
+            assert math.dist(a, b) <= longest or all(math.dist(q, a) <= 0.01 for q in p[i + 1:j]), (p, i, j)
+            i = j
+        assert i == len(p) - 1, p
+        return len(got)
+    for run in range(300):
+        step, flat = 10 ** rnd.uniform(-3.5, 0.5), rnd.random() < 0.3       # flat: back and forth on one line
+        walk = [(0.0, 0.0)]
+        for _ in range(rnd.randint(1, 80)):
+            x, y = walk[-1]
+            walk.append((x + rnd.gauss(0.3, 1) * step, y if flat else y + rnd.gauss(0, 1) * step))
+        for p in (walk, walk + walk[::-1], walk + walk[:1]):               # open, traced back, closed
+            check(p, rnd.choice((0.5, 5.0)))
+        assert core.thin(walk, 0, 5) == walk                # no tolerance: every point stays
+    assert check(core.circle(0, 0, 10, 2000)) < 80 and check(core.circle(0, 0, 0.004)) == 2 and check([(1, 1)] * 5) == 2
+    assert check([(i / 10, i / 10) for i in range(1001)]) == 30              # 141 mm in lines of up to 5 mm
+    spike = [(0, 0), (1, 0), (-2, 0)]
+    assert core.thin(spike, 0.01, 5) == spike and core.thin([(1, 1)], 0.01, 5) == [(1, 1)] and core.thin([], 0.01, 5) == []
+    # on the paper: enlarged ten times the circle needs more points; turned or shifted it keeps the same ones
+    lyr = core.Layer("a", [core.circle(50, 50, 10, 2000)])
+    put = lambda **tf: core.place([lyr], (100, 100), dict({"x": 0, "y": 0, "scale": 1, "rot": 0}, **tf))[0].paths[0]
+    few = put()
+    assert len(put(scale=0.1)) < len(few) < len(put(scale=10)) and len(put(rot=30, x=7)) == len(few) == len(put())
+    assert all(abs(math.dist(q, (500, 500)) - 100) < 1e-6 for q in put(scale=10)) and len(lyr.paths[0]) == 2001
+    big = put(scale=10)
+    assert max(100 - math.dist(((a[0] + b[0]) / 2, (a[1] + b[1]) / 2), (500, 500)) for a, b in zip(big, big[1:])) < 0.0101
+
+
 def test_rotate_and_align():
     page = (297, 210)
     lyr = core.Layer("a", [[(10, 20), (110, 70)]])          # 100 x 50 mm box, 10/20 from the page corner
@@ -400,6 +447,7 @@ if __name__ == "__main__":
     test_text_and_title_block()
     test_load_svg_without_viewbox()
     test_place_and_tests()
+    test_thin()
     test_rotate_and_align()
     test_sort_paths()
     test_join_paths()

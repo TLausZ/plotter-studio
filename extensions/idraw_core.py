@@ -272,7 +272,7 @@ class Layer:
         self.paths = paths      # list of polylines [(x_mm, y_mm), ...]
         self.source = paths     # the same in document order; paths may be sorted (sort_layers)
         self.sorted = None      # the order with less travel, filled by sort_layers
-        self.placed = None      # (page, transform, paths) and the paths place() made of them last
+        self.placed = None      # what place() made last: (page, transform, paths), placed paths, thinned paths
         self.pause = pause
         self.skip = skip
         self.number = number    # leading number in the layer name, e.g. 2 for "2 red"
@@ -596,9 +596,42 @@ def preset(mode, page, paper, rot=0, margin=10.0):
     return {"x": dx, "y": dy, "scale": scale, "rot": rot % 360}
 
 
+THIN, THIN_LINE = 0.01, 5.0     # mm on the paper, see thin(); THIN = 0 keeps every point
+
+
+def thin(p, tol, longest):
+    """The path p without the points it can do without: each one left out lies at most tol from the straight
+    line drawn instead, and no such line is longer than longest, so that Stop does not take longer.
+    One pass: seen from the last point kept, lo and hi are the directions between which a line passes all
+    points since then within tol. A point beyond them, or nearer than one before it, starts the next line."""
+    if len(p) < 3:
+        return p
+    out, last, far = [p[0]], p[0], 0.0      # far: square of the distance from ax, ay so far
+    ax, ay = last
+    for q in p[1:]:
+        x, y = q[0] - ax, q[1] - ay
+        d = x * x + y * y
+        if far and (d < far or d > longest * longest or lx * y <= ly * x or x * hy <= y * hx):
+            out.append(last)
+            ax, ay = last
+            x, y, far = q[0] - ax, q[1] - ay, 0.0
+            d = x * x + y * y
+        if d > tol * tol:
+            m = math.sqrt(d - tol * tol)    # the two tangents to the circle of radius tol around q
+            a, b, e, f = x * m + y * tol, y * m - x * tol, x * m - y * tol, y * m + x * tol
+            if not far or lx * b > ly * a:
+                lx, ly = a, b
+            if not far or e * hy > f * hx:
+                hx, hy = e, f
+            far = d
+        last = q
+    out.append(last)
+    return out
+
+
 def place(layers, page, tf):
-    """Put the drawing (page size `page`) onto the paper with transform `tf` (see preset).
-    Returns new layers with moved paths; a layer placed the same way again keeps its path list."""
+    """Put the drawing (page size `page`) onto the paper with transform `tf` (see preset). Returns new
+    layers with moved and thinned paths; a layer placed the same way again keeps its path list."""
     pw, ph = page
     s, dx, dy, rot = tf["scale"], tf["x"], tf["y"], tf["rot"]
     c, sn = _cos_sin(rot)
@@ -611,7 +644,10 @@ def place(layers, page, tf):
         paths, last = lyr.paths, lyr.placed     # one read each: requests run in threads
         key = page, (s, dx, dy, rot), paths
         if not last or last[0] != key:
-            lyr.placed = last = key, [[(x * c - y * sn + ox, x * sn + y * c + oy) for x, y in p] for p in paths]
+            # thinned before they move: turned or shifted, the drawing keeps the same points
+            few = last[2] if last and last[0][1][0] == s and last[0][2] is paths else \
+                [thin(p, THIN / s, THIN_LINE / s) for p in paths]
+            lyr.placed = last = key, [[(x * c - y * sn + ox, x * sn + y * c + oy) for x, y in p] for p in few], few
         new = Layer(lyr.name, last[1], lyr.pause, lyr.skip, lyr.number)
         new.enabled = lyr.enabled
         out.append(new)

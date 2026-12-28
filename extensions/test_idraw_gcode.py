@@ -1,8 +1,8 @@
 """G-code and fault tests: python3 test_idraw_gcode.py (no device, no browser).
 
 Replay: a small machine model reads the lines the Plotter sends, knows nothing of the Plotter's
-own state, and must have drawn exactly the paths on the board: every test drawing, placements,
-turns, sorting, all three command sets.
+own state, and must have drawn exactly the paths on the board, past every point of the file: every
+test drawing, placements, turns, sorting, all three command sets.
 Faults: a board behind a fake serial port with GRBL's planner buffer that answers late, with an
 error, not at all, or loses its cable; and Stop at random moments followed by Resume.
 """
@@ -17,6 +17,7 @@ import time
 
 import idraw_core as core
 import idraw_server
+from test_idraw_core import distance
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SLACK = core.REPLY_SLACK
@@ -89,6 +90,18 @@ class Machine(core.SimTransport):
         return "ok"
 
 
+def on_paper(session):
+    """The paths with every point of the file, put on the paper without the help of place()."""
+    tf, (pw, ph) = session.cur_tf(), session.page
+    c, s = math.cos(math.radians(tf["rot"])), math.sin(math.radians(tf["rot"]))
+    bw, bh = abs(pw * c) + abs(ph * s), abs(pw * s) + abs(ph * c)
+
+    def put(x, y):                                      # turned about the centre, its box to 0/0, scaled, shifted
+        x, y = x - pw / 2, y - ph / 2
+        return (bw / 2 + x * c - y * s) * tf["scale"] + tf["x"], (bh / 2 + x * s + y * c) * tf["scale"] + tf["y"]
+    return [[put(x, y) for x, y in p] for l in session.layers if l.enabled for p in l.paths if len(p) > 1]
+
+
 def replay(session, model):
     """Plot what the session shows; compare the machine's drawing with the board's paths."""
     p = session.plotter = core.Plotter()
@@ -111,6 +124,15 @@ def replay(session, model):
         assert len(got) == len(corners), "%s: path %d has %d points, not %d" % (name, i + 1, len(got), len(corners))
         off = max(map(math.dist, got, corners))
         assert off <= NEAR, "%s: path %d is off by %.3f mm" % (name, i + 1, off)
+    if p.dialect != "ebb":                              # its steps of 1/80 mm come on top
+        for i, (got, pts) in enumerate(zip(m.drawn, on_paper(session))):
+            assert math.dist(got[0], pts[0]) <= NEAR and math.dist(got[-1], pts[-1]) <= NEAR, (name, i + 1)
+            lines = iter(zip(got, got[1:] or got))
+            line = next(lines)
+            for pt in pts:                              # along the path: past one point after the other
+                while line and distance(pt, *line) > NEAR:
+                    line = next(lines, None)
+                assert line, "%s: path %d misses the point %s of the file" % (name, i + 1, pt)
     assert m.down is False and math.hypot(*m.pos()) < 0.02, (name, m.pos())
     if p.dialect != "ebb":                              # EBB rounds short moves to whole ms and steps
         for down, _x, _y, feed in m.moves:

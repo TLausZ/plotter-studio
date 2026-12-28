@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: points that make no difference (at most 0.01 mm beside the line drawn) are left out: about half the commands for drawings with many points.
 - 28 Dec 2026: fixed: Fit to paper on a sheet no wider or higher than its margins (20 mm) gave a scale of 0 or below.
 - 28 Dec 2026: the parts of the original plugin that Plotter Studio does not use are gone: 77 files in idraw_deps instead of 586, 1 MB instead of 24 MB.
 - 28 Dec 2026: big drawings react faster: the drawing is placed, sent and drawn again only when it changed (unit, pause, title block: 0.05 instead of 0.65 s with 31'550 paths); Hide lines is up to ten times faster with long outlines.

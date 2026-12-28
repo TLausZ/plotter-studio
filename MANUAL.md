@@ -132,6 +132,8 @@ Start plot starts. If paths leave the sheet or the machine travel, they are ambe
 
 <img src="docs/ui/run.png" alt="Run row: Start plot, the house button for the origin, Trace drawing frame and the estimate of about 2 minutes" width="479">
 
+Points of the drawing that make no difference are left out: on the paper each of them lies at most 0.01 mm from the line that is drawn. The plotter gets fewer commands that way, for the stress test drawing about half as many.
+
 While the plot runs, a Pause button stands below the progress. The pen finishes the current path, lifts and waits, for example to clean the pen or to straighten the sheet. A dialog then offers Continue and Stop. A long path takes its time, and the button reads "Pausing after this path" until it is done. Stop is the faster way to halt: it takes effect after the current line. Resume from N then goes on with the interrupted path, from its start.
 
 <img src="docs/ui/pause.png" alt="Pause button" width="82">
