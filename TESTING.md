@@ -1,8 +1,10 @@
 # Testing
 
-Three levels, all plain scripts that print `ok` (no test framework). Run them from `extensions/`.
+Four scripts for the computer, all plain that print `ok` (no test framework). Run them from `extensions/`.
 
 Logic, `python3 test_idraw_core.py`: axis mapping and G-code of a plot run, origin after jog and `G92`, stop ends after the current line, resume from path N, plot only one path, plot time estimate and the timing of a run (pauses left out, none after a stop), placement modes, rotation and alignment, test patterns, console parser (G0/G1, G90/G91, G92, `$H`, `$1`).
+
+G-code and faults, `python3 test_idraw_gcode.py`: a small machine model follows the lines sent to the plotter and must have drawn exactly the paths on the board, for the demo and every test drawing, in several placements and turns, sorted and unsorted, for iDraw, GRBL and AxiDraw; pen up on every travel, right feed rates, back at the origin at the end. A fake board with GRBL's move buffer then answers late, with an error or an alarm, not at all, or loses its cable; disconnect during a plot; 150 stops at random moments, each followed by Resume, after which every path must be complete. The fake board follows the GRBL documentation and the [analysis of the original plugin](iDraw%20Extension%20Analysis%202026-09-02.md); the real one can differ. Single tests by name: `python3 test_idraw_gcode.py replay random_stops`.
 
 Server, `python3 test_idraw_server.py`: starts the server with the simulator on a free port and talks HTTP: snapshot with layers and strokes, connect, home, unit, placement (presets, rotate about the centre, align with margin, move, X field, bad values), layer flags (the title block row's Plot box turns the title block on in the last corner and off), jog, plot to the end, frame around the drawing, plot only one path (no layer pause, stays at the path's end, bad ranges refused), time factor (not from the simulator or plots under a minute), error on an unknown command.
 
@@ -45,4 +47,41 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 
 The server and e2e runs write their settings to an empty file in a temporary folder, so they start from the defaults and never touch `idraw_interactive_settings.json`. Add a check by writing `check_<name>(page)`, listing it in `CHECKS`, and adding its line to the table above. A click or a select that sends a command goes through `click_cmd` or `select_cmd`, which wait for the server's reply: the server is threaded, so two commands sent back to back can finish in the wrong order.
 
-Not covered: screenshot comparisons, touch and tablet, the real plotter (see TODO.md).
+Not covered: screenshot comparisons, touch and tablet, the real plotter (checklist below).
+
+## Checklist for the plotter
+
+For the first runs on an iDraw H A1, from harmless to serious. Go on only when a line is right. Keep a hand near the power switch: Stop waits for the current line, and the board may already hold more moves in its buffer. After each session copy the log from the page into a text file; differences from the simulator go into the fake board in `test_idraw_gcode.py`.
+
+### Without a pen
+
+- [ ] With the power off, push the carriage to the middle by hand. Then switch on and connect: the log shows the version, the status is ready. Write down the version.
+- [ ] Up and Down in step 3, before Home: small Z is up, large Z is down.
+- [ ] Jog 1 mm, then 10 mm in each direction: right on the page is right on the sheet, down is down. Measure 100 mm in X and Y.
+- [ ] Home: the carriage goes to the home corner and then to the origin corner, without hitting a stop. If it moves the wrong way, switch off and correct `home()` in `idraw_core.py`.
+- [ ] Trace frame with A4 in step 2: the carriage follows the edges of a sheet in the origin corner.
+- [ ] Release motors, push the carriage, Set origin here: position 0/0, Trace frame starts from there.
+- [ ] In the console: `$SLP`, then a jog. Does the board wake up, and is the position still right?
+
+### With a pen, on scrap paper
+
+- [ ] Set the heights in step 3, then Cycle and Test stroke.
+- [ ] A4-landscape-accuracy: measure the lengths, look at whether lines meet at the corners.
+- [ ] A4-landscape-pen-height and A4-landscape-speed-rows: choose height and feed rates, save the profile.
+- [ ] The demo drawing with the pause before layer 2: change the pen, Continue.
+- [ ] Is the pen up and at rest when the pause dialog appears? If it still moves, the board works through its buffer. Write down for how long.
+- [ ] The same drawing with and without Sort paths: same picture, compare the time with the estimate.
+
+### Faults
+
+- [ ] Stop in the middle of a long line, then in a drawing of many short lines: how long does it take, does the pen lift?
+- [ ] Resume from N after the stop: the interrupted path is drawn again and lies on the first one.
+- [ ] One line at 200 mm/min over the whole sheet, followed by short ones: no "No reply" in the log.
+- [ ] Pull the USB cable while the pen draws: the page shows disconnected. Does the carriage stop? Plug in, Connect, Home, Resume from N.
+- [ ] Disconnect during a plot: the pen lifts first.
+- [ ] Only without a pen and with a hand on the switch: type `!` during a long move, then `~`. If the board stops and goes on, Stop and Pause can become immediate.
+
+### Around it
+
+- [ ] Double-click on `Plotter Studio.command` in the Finder, also on a Mac without lxml.
+- [ ] A whole plot from the iPad with `--lan`.

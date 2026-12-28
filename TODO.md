@@ -4,7 +4,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Next
 
-- Hardware test on the plotter (iDraw A1): homing direction, axis signs, `$SLP` behaviour, `G92` after releasing motors.
+- Hardware test on the plotter (iDraw A1): work through the checklist in TESTING.md.
 - Test realtime commands (`!`, `~`, `?` during a move, `$J=`); if they work, make Stop immediate.
 
 ## Ideas
@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: test_idraw_gcode.py (replay of the G-code, faults, random stops) and what it found: Resume left out the rest of an interrupted path; a long slow line could end the plot with "No reply"; replies were one line off after connecting; an error left the pen on the paper; Disconnect during a plot ended in an error; AxiDraw rounding added up.
 - 28 Dec 2026: what changes the drawing is locked while a plot runs or is paused.
 - 28 Dec 2026: Pause button while plotting, takes effect after the current path; a Stop right before a pause no longer gets lost; the time left no longer counts pauses.
 - 28 Dec 2026: Sort paths in the Plot step, off by default; Open SVG in the app bar and a start file, the Inkscape extension is gone.

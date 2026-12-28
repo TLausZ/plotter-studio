@@ -35,6 +35,7 @@ Open points on the hardware (not tested yet, see README "Status"):
   Stop therefore takes effect after the current G-code line.
 """
 
+import collections
 import json
 import math
 import re
@@ -151,6 +152,7 @@ class SerialTransport:
         self.port = port
         self.ser = None
         self.version = ""
+        self._recent = collections.deque(maxlen=32)     # move times of the last lines, see send()
 
     @staticmethod
     def list_ports():
@@ -208,9 +210,12 @@ class SerialTransport:
             self.ser = None
 
     def send(self, line, seconds=0.0, timeout=None):
-        """Send one line, return the reply. seconds is the expected move time; the reply
-        may take that plus REPLY_SLACK (or timeout, if given), then LinkLost is raised."""
-        limit = timeout if timeout is not None else seconds + REPLY_SLACK
+        """Send one line, return the reply. seconds is the expected move time. The board answers
+        when a line fits into its buffer (15 or 16 moves in GRBL), so the reply may have to wait for
+        an earlier, longer move: the limit is the time of the last 32 lines plus REPLY_SLACK
+        (or timeout, if given), then LinkLost is raised."""
+        self._recent.append(seconds)
+        limit = timeout if timeout is not None else sum(self._recent) + REPLY_SLACK
         deadline = time.time() + limit
         resp = ""
         try:
@@ -221,7 +226,7 @@ class SerialTransport:
             raise LinkLost("Serial port failed after %s: %s" % (line, err))
         if not resp:
             raise LinkLost("No reply to %s within %d s." % (line, limit))
-        if line.startswith("$B") or line.startswith("$QP") or line.startswith("$QT"):
+        if line.startswith(("$B", "$QP", "$QT", "?")):
             self.ser.readline()  # these queries return data followed by an ok
         if resp.startswith(("error", "ALARM", "!")):    # "!" is the EBB error prefix
             raise IOError("%s -> %s" % (line, resp))
@@ -789,9 +794,13 @@ class Plotter:
         return version
 
     def disconnect(self):
-        if self.transport:
-            self.transport.close()
-        self.transport = None
+        w = self._worker
+        if w and w.is_alive() and w is not threading.current_thread():
+            self.stop()         # a running plot ends as with Stop, pen up
+            w.join(5)           # longer than that: the port closes under it, see start()
+        transport, self.transport = self.transport, None
+        if transport:
+            transport.close()
         self.homed = self.origin_set = False
         self.z_up = None
         self._set_status("disconnected")
@@ -814,8 +823,10 @@ class Plotter:
         seconds = dist / feed * 60
         if self.dialect == "ebb":
             # ponytail: mixed axes as in the AxiDraw code (a = x + y, b = x - y); signs unverified
-            dx, dy = x - self.x, y - self.y
-            a, b = round((dx + dy) * EBB_STEPS_PER_MM), round((dx - dy) * EBB_STEPS_PER_MM)
+            # difference of absolute steps: rounding each move alone would add up over a plot
+            steps = lambda mm: round(mm * EBB_STEPS_PER_MM)
+            a = steps(x + y) - steps(self.x + self.y)
+            b = steps(x - y) - steps(self.x - self.y)
             self._send("SM,%d,%d,%d" % (max(1, round(seconds * 1000)), a, b), seconds=seconds)
         else:
             if self._rel:               # a hand-typed G91 is still modal in the firmware
@@ -1028,12 +1039,20 @@ class Plotter:
         def run():
             try:
                 target(*args)
-            except LinkLost as err:    # board gone: drop the connection, the UI shows it
+            except Exception as err:    # report to the UI, do not crash
+                if not self.transport:
+                    return              # disconnect() during the command
                 self.emit("error", str(err))
-                self.disconnect()
-            except Exception as err:  # report to the GUI, do not crash
-                self.emit("error", str(err))
-                self._set_status("error")
+                if not isinstance(err, LinkLost) and self.status == "plotting" and not self.z_up:
+                    try:
+                        self.pen_up()   # do not leave the pen on the paper
+                    except Exception as err2:
+                        self.z_up = None
+                        err = err2
+                if isinstance(err, LinkLost):   # board gone: drop the connection, the UI shows it
+                    self.disconnect()
+                else:
+                    self._set_status("error")
         self._worker = threading.Thread(target=run, daemon=True)
         self._worker.start()
 
@@ -1109,13 +1128,20 @@ class Plotter:
             seen_layers.add(layer_idx)
             self.pen_up()
             self._move_abs(pts[0][0], pts[0][1], self.profile["feed_travel"])
+            if self._stop.is_set():
+                break
             self.pen_down(z_down)
             f = feed or self.profile["feed_draw"]
+            cut = True
             for x, y in pts[1:]:
                 if self._stop.is_set():
                     break
                 self._move_abs(x, y, f)
+            else:
+                cut = False
             self.pen_up()
+            if cut:
+                break       # not counted: resume draws the interrupted path again from its start
             done += path_length(pts)
             elapsed = time.time() - t0 - paused
             eta = elapsed / (done - done0) * (total - done) if done > done0 else None

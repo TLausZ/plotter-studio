@@ -40,7 +40,7 @@ python3 idraw_server.py idraw_demo.svg --sim
 
 The page is at `http://127.0.0.1:8765/`, or on the next free port up to 8769. The drawing is optional. Other options are `--port N`, `--no-browser` and `--lan` for the iPad. With `--lan` anyone on the network can move the plotter, there is no login.
 
-Tests: `python3 test_idraw_core.py`, `test_idraw_server.py` and `test_idraw_e2e.py` in `extensions/`, each prints `ok`. More in [TESTING.md](TESTING.md).
+Tests: `python3 test_idraw_core.py`, `test_idraw_gcode.py`, `test_idraw_server.py` and `test_idraw_e2e.py` in `extensions/`, each prints `ok`. More in [TESTING.md](TESTING.md).
 
 ## Files
 
