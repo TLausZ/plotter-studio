@@ -29,6 +29,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | speed_in_the_pen_step | feed rates and pen width stand in the Pen step; Save keeps them in the profile |
 | buttons_level_with_fields | buttons beside a field stand on its middle line |
 | delete_profile | the bin deletes the chosen profile after a question and goes back to Default; Default stays, and nothing is deleted while a plot runs |
+| follow_the_pen | zoomed in, Follow keeps the pen in the middle half of the board, also while plotting and after a reload, without drawing the paths again; dragging turns it off, a click does not |
 | title_block_links | a click on SHEET, PEN, FEED or SCALE opens its step with the field focused, FILE the file dialog; the block grows with a long profile name |
 | title_block_switches | Corner button and the title block's Plot box used in turn, ten steps: after the box turned it off the button brings it back to the same corner, after the button turned it off both go on with bottom right; icon, box and the corner of the strokes agree after every step. |
 | reset_button | Reset in the app bar opens a dialog; Cancel changes nothing; Reset restores mm, 1:1, view, layers and keeps the paper, clears browser storage (the reloaded page starts at step 1 and stores only its new view), keeps the connection |

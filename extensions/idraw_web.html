@@ -134,6 +134,8 @@ details#adj{margin:4px 0 8px} details#adj summary{display:flex;align-items:cente
 #resumeAt{display:block;width:100%;margin:0 0 8px;accent-color:var(--md-primary)}   /* path picker: slider over the full width, then ‹ number › and the two buttons */
 .pickn{width:60px;height:40px;padding:0 6px;text-align:center;border:1px solid var(--md-outline);border-radius:4px;background:var(--md-surface-container-lowest);color:var(--md-on-surface);outline:0}
 .pickn:focus{border:2px solid var(--md-primary);padding:0 5px}
+#follow{margin-top:4px;background:transparent;color:#fff;border-color:rgba(255,255,255,.5)} #follow[hidden]{display:none}
+#follow[aria-pressed=true]{background:var(--md-surface-container-lowest);color:var(--md-primary);border-color:var(--md-surface-container-lowest)}
 #tbpos{background:var(--md-surface-container-lowest);border-color:var(--md-outline)}
 .split{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(440px,520px)}
 .boardwrap{display:flex;flex-direction:column;min-height:0;min-width:0}
@@ -260,7 +262,8 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
   <section class="boardwrap">
     <div class="board">
       <div class="tools"><button class="btn icon-btn outlined" id="tbpos" title="Title block corner"></button>
-      <input type="range" id="zoom" min="0" max="8" value="2" title="Zoom; drag the board to pan, double-click to reset"><span id="zoomlbl">1×</span></div>
+      <input type="range" id="zoom" min="0" max="8" value="2" title="Zoom; drag the board to pan, double-click to reset"><span id="zoomlbl">1×</span>
+        <button class="btn icon-btn outlined" id="follow" aria-label="Follow the pen" aria-pressed="false" hidden></button></div>
       <div class="seg small" id="fitseg"><button class="btn on" data-fit="sheet">Sheet</button><button class="btn" data-fit="machine">Machine</button></div>
       <svg id="preview" xmlns="http://www.w3.org/2000/svg"></svg>
     </div>
@@ -297,7 +300,7 @@ const ICONS = {up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', left:
   ccw: 'M4 4v5h5M4.6 9A8 8 0 1 1 4 13', cw: 'M20 4v5h-5M19.4 9A8 8 0 1 0 20 13',
   alignLeft: 'M4 4v16M8 9h12M8 15h7', alignCenter: 'M12 4v16M5 9h14M8 15h8', alignRight: 'M20 4v16M4 9h12M9 15h7',
   alignTop: 'M4 4h16M9 8v12M15 8v7', alignMiddle: 'M4 12h16M9 5v14M15 8v8', alignBottom: 'M4 20h16M9 4v12M15 9v7',
-  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', sheet: 'M4 4h16v16H4z', tl: 'M12 4v8H4', tr: 'M12 4v8h8', br: 'M12 20v-8h8', bl: 'M12 20v-8H4'};
+  follow: 'M12 3v18M3 12h18M12 7a5 5 0 1 0 0 10a5 5 0 0 0 0-10', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5', sheet: 'M4 4h16v16H4z', tl: 'M12 4v8H4', tr: 'M12 4v8h8', br: 'M12 20v-8h8', bl: 'M12 20v-8H4'};
 const icon = (...names) => `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${names.map(n => ICONS[n] || '').join('')}"/></svg>`;
 const STEPS = ['Connect','Paper','Pen','Plot'];
 const UNIT = {mm:1, cm:10, in:25.4};
@@ -311,7 +314,7 @@ let pick = null;         // path picked on the board or with the slider (index) 
 let adjOpen = false, alignRef = 'sheet', alignMargin = 10, rotStep = 90;   // placement details: open, align to sheet or margin, margin in mm, rotation step
 // the view survives a reload (step, zoom and pan, sheet or machine, placement details open), restored at the end of this script
 let keepView = true;   // false from Reset on, so a late snapshot cannot write the old view back
-function saveView() { if (keepView) try { localStorage.view = JSON.stringify({step, zoomIdx, panX, panY, fitMachine, adjOpen}); } catch (e) {} }
+function saveView() { if (keepView) try { localStorage.view = JSON.stringify({step, zoomIdx, panX, panY, fitMachine, adjOpen, follow}); } catch (e) {} }
 const $ = id => document.getElementById(id);
 
 // ---------------------------------------------------------------- units
@@ -717,7 +720,12 @@ $('zoom').oninput = e => { zoomIdx = +e.target.value; $('zoomlbl').textContent =
   };
   svg.onpointermove = e => {
     if (move) { const p = mm(e); move[2] = p.x - move[0]; move[3] = p.y - move[1]; shift(move[2], move[3]); }
-    else if (drag) { panX = drag[2] - (e.clientX - drag[0]) / pxPerMm; panY = drag[3] - (e.clientY - drag[1]) / pxPerMm; renderPreview(); }
+    else if (drag) {
+      if (follow) {   // a real drag takes over; a click that picks a path does not
+        if (Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4) return;
+        setFollow(false); drag = [e.clientX, e.clientY, panX, panY];
+      }
+      panX = drag[2] - (e.clientX - drag[0]) / pxPerMm; panY = drag[3] - (e.clientY - drag[1]) / pxPerMm; renderPreview(); }
     else { const mv = onDrawing(e); svg.classList.toggle('movable', mv); hoverPick(mv ? null : e); }
   };
   svg.onpointerup = svg.onpointercancel = e => {
@@ -808,6 +816,19 @@ $('resetGo').onclick = async () => { keepView = false; await cmd('reset'); try {
 let pxPerMm = 3;
 const ZOOM = [0.5, 0.75, 1, 1.5, 2, 3, 4, 6, 8];   // slider snaps to these factors relative to the fitted view
 let zoomIdx = 2, panX = 0, panY = 0;                // pan in mm
+let follow = false, view = [0, 0, 1, 1];            // Follow the pen; the view in mm without the pan
+// keeps the pen in the middle half of the zoomed view. Moves only the view box, called after every
+// line segment of a plot: drawing all paths again would be too slow
+function followPen() {
+  if (!follow || ZOOM[zoomIdx] <= 1) return;
+  const [x, y, w, h] = view, st = S.state, clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const nx = clamp(panX, st.x - x - w * .75, st.x - x - w * .25), ny = clamp(panY, st.y - y - h * .75, st.y - y - h * .25);
+  if (nx === panX && ny === panY) return;
+  panX = nx; panY = ny;
+  $('preview').setAttribute('viewBox', `${x + panX} ${y + panY} ${w} ${h}`);
+  $('preview').querySelectorAll('.mat').forEach(r => { r.setAttribute('x', x + panX); r.setAttribute('y', y + panY); });
+}
+function setFollow(on) { follow = on; $('follow').setAttribute('aria-pressed', on); followPen(); saveView(); }
 function fitView() { zoomIdx = 2; panX = panY = 0; $('zoom').value = 2; $('zoomlbl').textContent = '1×'; }
 const px = n => n / pxPerMm;   // size in mm that renders as n screen pixels
 function renderPreview() {
@@ -826,14 +847,16 @@ function renderPreview() {
   let vw = x1 - x0, vh = y1 - y0;
   if (vw / vh < aspect) { const nw = vh * aspect; x0 -= (nw - vw) / 2; vw = nw; } else { const nh = vw / aspect; y0 -= (nh - vh) / 2; vh = nh; }
   // zoom about the centre of the fitted view, then pan
-  const zf = ZOOM[zoomIdx]; x0 += vw * (1 - 1 / zf) / 2 + panX; y0 += vh * (1 - 1 / zf) / 2 + panY; vw /= zf; vh /= zf;
+  const zf = ZOOM[zoomIdx]; x0 += vw * (1 - 1 / zf) / 2; y0 += vh * (1 - 1 / zf) / 2; vw /= zf; vh /= zf;
+  view = [x0, y0, vw, vh]; x0 += panX; y0 += panY;
+  $('follow').hidden = zf <= 1;   // the whole sheet is in view
   svg.classList.toggle('pan', zf > 1);
   pxPerMm = bw / vw;
   svg.setAttribute('viewBox', `${x0} ${y0} ${vw} ${vh}`);
   const lw = Math.max(px(1), st.profile.line_width || 0.3);
   let g = `<defs><pattern id="grid" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="var(--mat-line)" stroke-width="${px(1)}"/></pattern>
     <pattern id="grid5" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="var(--mat-line-strong)" stroke-width="${px(1)}"/></pattern></defs>
-    <rect x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#grid)"/><rect x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#grid5)"/>`;
+    <rect class="mat" x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#grid)"/><rect class="mat" x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#grid5)"/>`;
   if (st.bounds_known) g += `<rect x="${mx}" y="${my}" width="${mw}" height="${mh}" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="${px(1.5)}" stroke-dasharray="${px(6)} ${px(4)}"/>
     <text x="${mx + mw - px(6)}" y="${my + mh - px(6)}" font-size="${px(12)}" text-anchor="end" fill="rgba(255,255,255,.65)" font-family="var(--f-draft)">${st.model} · ${fmt(mw)} × ${fmt(mh)}</text>`;
   g += `<rect x="0" y="0" width="${pw}" height="${ph}" fill="var(--paper)" stroke="rgba(0,0,0,.35)" stroke-width="${px(1)}"/>`;
@@ -852,6 +875,7 @@ function renderPreview() {
     b.classList.toggle('on', machine === (fitMachine && st.bounds_known));
     if (machine) { b.setAttribute('aria-disabled', !st.bounds_known); b.title = st.bounds_known ? 'Show the whole travel range' : ''; }
   });
+  followPen();
   saveView();
 }
 function rulers(pw, ph) {
@@ -890,6 +914,7 @@ function renderPen() {
   const st = S.state, pen = $('pen'); if (!pen) return renderPreview();
   pen.setAttribute('transform', `translate(${st.x} ${st.y})`);
   pen.setAttribute('class', 'penmark ' + (st.z_up === false ? 'down' : 'up'));
+  followPen();
   if (st.bounds_known !== renderPen.lastBounds || st.model !== renderPen.lastModel) renderPreview();
   renderPen.lastBounds = st.bounds_known; renderPen.lastModel = st.model;
 }
@@ -934,12 +959,15 @@ $('fitseg').querySelectorAll('button').forEach(b => b.onclick = () => {
   }
   fitMachine = machine; renderPreview();
 });
+$('follow').innerHTML = icon('follow'); $('follow').title = 'Follow the pen; dragging the board turns it off';
+$('follow').onclick = () => setFollow(!follow);
 $('tbpos').onclick = () => cmd('set_title_block', {corner: 'next'});   // the server keeps the cycle, in step with the layer's Plot box
 // restore the view saved by saveView(); Reset clears it with the rest of the storage
 try {
   const v = JSON.parse(localStorage.view || '{}'), num = x => typeof x === 'number' && isFinite(x);
   if ([0, 1, 2, 3].includes(v.step)) step = v.step;
   if (ZOOM[v.zoomIdx]) { zoomIdx = v.zoomIdx; $('zoom').value = zoomIdx; $('zoomlbl').textContent = ZOOM[zoomIdx] + '×'; }
+  follow = v.follow === true; $('follow').setAttribute('aria-pressed', follow);
   if (num(v.panX) && num(v.panY)) { panX = v.panX; panY = v.panY; }
   fitMachine = v.fitMachine === true; adjOpen = v.adjOpen === true;
 } catch (e) {}

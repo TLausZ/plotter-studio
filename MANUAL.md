@@ -236,6 +236,10 @@ Sheet fits the sheet into the view, Machine shows the whole travel range. That r
 
 <img src="docs/ui/board-tools.png" alt="Board tools: the corner button for the title block above the vertical zoom slider at 1x" width="48"> &nbsp; <img src="docs/ui/sheet-machine.png" alt="Sheet and Machine toggle with Sheet selected" width="172"> &nbsp; <img src="docs/ui/machine-unknown.png" alt="Machine greyed out, below it the popover: Travel range unknown, Click Home in step 1 first." width="216">
 
+Zoomed in, the button with the pen cross appears below the slider: Follow the pen. While it is on (white), the board moves along with the carriage, during a plot and when you move it by hand. The view stays still as long as the pen is near its middle, so short strokes do not shake it. Drag the board to look elsewhere; that turns it off.
+
+<img src="docs/ui/follow.png" alt="Board tools at 3x: corner button, zoom slider and the white Follow button with the pen cross" width="48">
+
 Plotted paths turn dark, travel moves are dotted. Moves made by hand (jog, console) leave a dashed trace; a plot clears it.
 
 The title block (sheet, scale, pen, feed, file) is plotted in single-stroke text as the last layer, "Title block". It fills itself from the settings and is as wide as its longest text; a text too long for the sheet goes on in another line. Click a row on the board to change it: SHEET opens the paper format, SCALE the scale, PEN the pen width and the profile, FEED the feed rates, FILE the file dialog. The corner button on the board moves it through the four corners and off. It can also be unticked in the layer list.

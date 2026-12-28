@@ -293,6 +293,55 @@ def tb_corner(page):
     return ("t" if max(ys) < ph / 2 else "b") + ("l" if max(xs) < pw / 2 else "r")
 
 
+def check_follow_the_pen(page):
+    """Zoomed in, Follow keeps the pen in the middle half of the board, also while plotting and after a reload,
+    without drawing the paths again; dragging the board turns it off, a click does not."""
+    btn = page.locator("#follow")
+    where = """() => { const v = $('preview').viewBox.baseVal, s = S.state; return [(s.x - v.x) / v.width, (s.y - v.y) / v.height]; }"""
+    centred = lambda: all(0.25 - 1e-3 <= f <= 0.75 + 1e-3 for f in page.evaluate(where))
+    def goto(x, y):
+        page.evaluate("([x, y]) => cmd('goto', {x, y})", [x, y])
+        page.wait_for_function("([x, y]) => Math.abs(S.state.x - x) + Math.abs(S.state.y - y) < 0.01", arg=[x, y])
+        wait_idle(page)
+    tab(page, 1)
+    goto(0, 0)
+    expect(btn).to_be_hidden()                                  # 1x: everything is in view
+    page.locator("#zoom").fill("6")
+    expect(btn).to_have_attribute("aria-pressed", "false")
+    goto(200, 150)
+    goto(0, 0)
+    assert not centred()                                        # off: the view stays
+    btn.click()
+    assert centred()
+    page.evaluate("() => { document.querySelector('#strokes path').kept = true; }")
+    goto(200, 150)
+    assert centred() and page.evaluate("() => document.querySelector('#strokes path').kept === true")
+    mat, vb = page.evaluate("() => { const r = document.querySelector('.mat'), v = $('preview').viewBox.baseVal; return [[+r.getAttribute('x'), +r.getAttribute('y')], [v.x, v.y]]; }")
+    assert abs(mat[0] - vb[0]) + abs(mat[1] - vb[1]) < 1e-3, (mat, vb)     # the grid moves along
+    page.reload()
+    page.wait_for_function("() => S && document.querySelector('#strokes path')")
+    expect(btn).to_have_attribute("aria-pressed", "true")
+    assert centred()
+    page.evaluate("() => { window.off = []; const old = renderPen; renderPen = () => { old(); const v = $('preview').viewBox.baseVal, s = S.state, x = (s.x - v.x) / v.width, y = (s.y - v.y) / v.height; off.push(x < .249 || x > .751 || y < .249 || y > .751); }; }")
+    page.evaluate("() => cmd('plot')")
+    page.wait_for_function("() => off.length > 30", timeout=30000)
+    assert not page.evaluate("() => off.includes(true)")
+    page.evaluate("() => cmd('stop')")
+    wait_idle(page)
+    box = page.locator("#preview").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.click(x, y)
+    expect(btn).to_have_attribute("aria-pressed", "true")
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 60, y + 30, steps=4)
+    page.mouse.up()
+    expect(btn).to_have_attribute("aria-pressed", "false")
+    goto(0, 0)
+    page.evaluate("() => { fitView(); renderPreview(); }")
+    expect(btn).to_be_hidden()
+
+
 def check_title_block_corner(page):
     """The title block is a server setting and a virtual last layer whose Plot box turns it on and off; the board shows it as strokes."""
     btn = page.locator("#tbpos")
@@ -1155,7 +1204,7 @@ def check_drag_drawing(page):
 
 CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_busy_lights_up_the_status, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
-          check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
+          check_splitter, check_zoom_and_pan, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]

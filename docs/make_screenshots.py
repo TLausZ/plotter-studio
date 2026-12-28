@@ -18,7 +18,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     Crops of single elements at device scale 2, on the demo drawing, A4 landscape, 1:1, iDraw A4,
     connected and homed: app-bar (status to Stop), profile, open-svg, paper-same, placement (Position, scale, rotation unfolded),
     layers, sort-result (Sort paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
-    pause (the button while plotting), pause-dialog (before "!2 Detail red"), board-tools (corner button and
+    pause (the button while plotting), pause-dialog (before "!2 Detail red"), follow (on, at 3x), board-tools (corner button and
     zoom), title-block, sheet-machine, machine-unknown (after Release motors), status-busy, not-connected, splitter, command-reference,
     reset-dialog. The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
@@ -154,6 +154,9 @@ def ui_crops(page):
     shot("app-bar", clip=around([page.locator("#status").bounding_box(), page.locator("#stop").bounding_box()]))
     shot("open-svg", page.locator("#openGroup"))
     shot("board-tools", page.locator(".board .tools"))
+    page.evaluate("() => { zoomIdx = 5; $('zoom').value = 5; $('zoomlbl').textContent = '3×'; renderPreview(); setFollow(true); }")
+    shot("follow", page.locator(".board .tools"))
+    page.evaluate("() => { setFollow(false); fitView(); renderPreview(); }")
     shot("sheet-machine", page.locator("#fitseg"))
     sp = page.locator("#splitter").bounding_box()
     shot("splitter", clip={"x": sp["x"] + sp["width"] / 2 - 140, "y": sp["y"] - 24, "width": 280, "height": 64})
