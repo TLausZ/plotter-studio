@@ -469,7 +469,7 @@ function renderPanel() {
       + grp('Profile', `<div class="row">${sel('prof', 'Profile', Object.keys(S.profiles), S.profile_name)}${tf('profName', 'Save as', S.profile_name, {cls: 'grow', mono: false})}<button class="btn outlined" id="profSave">Save</button></div>`)
       + grp('Heights', `<div class="row" style="gap:20px">${penStep('pen_up', 'Up')}${penStep('pen_down', 'Down')}</div>
         <div class="row"><button class="btn outlined" data-cmd="pen_up">Up</button><button class="btn outlined" data-cmd="pen_down">Down</button><button class="btn outlined" data-cmd="cycle">Cycle</button><button class="btn outlined" data-cmd="test_stroke">Test stroke</button></div>`)
-      + grp('Speed and line width', `<div class="row">${tf('feed_draw', 'Drawing', pr.feed_draw, {cls: 'grow', suffix: 'mm/min'})}${tf('feed_travel', 'Travel', pr.feed_travel, {cls: 'grow', suffix: 'mm/min'})}${tf('line_width', 'Line, measured', pr.line_width, {cls: 'grow', suffix: 'mm'})}</div>`)
+      + grp('Speed and pen width', `<div class="row">${tf('feed_draw', 'Drawing', pr.feed_draw, {cls: 'grow', suffix: 'mm/min'})}${tf('feed_travel', 'Travel', pr.feed_travel, {cls: 'grow', suffix: 'mm/min'})}${tf('line_width', 'Pen width', pr.line_width, {cls: 'grow', suffix: 'mm'})}</div>`)
       + grp('Move carriage', jogHtml(), 'wide');
   } else {
     const rows = S.layers.map((l, i) => `<tr><td><input type="checkbox" data-layer="${i}" data-k="enabled" ${l.enabled ? 'checked' : ''} aria-label="Plot layer ${l.name}"></td>

@@ -86,11 +86,11 @@ Insert the pen. Down lowers it, Up raises it; the heights are in mm and can be c
 
 Cycle lowers the pen, waits half a second and raises it. Test stroke draws a 30 mm line to the right of the current position and returns.
 
-Drawing and Travel are the feed rates with the pen down and up, in mm/min. Line is the width you measured on paper, in mm; it is printed in the title block.
+Drawing and Travel are the feed rates with the pen down and up, in mm/min. Pen width is the width of the line you measured on paper, in mm. The title block prints it behind the name of the profile, and the board draws the lines that wide; the plot itself does not change.
 
-Heights, feed rates and line width form a profile. Type a name under "Save as" and click Save to keep it; choose it later in Profile.
+Heights, feed rates and pen width form a profile. Type a name under "Save as" and click Save to keep it; choose it later in Profile.
 
-<img src="docs/manual-pen.png" alt="Pen step: profile, pen heights with − and +, Up, Down, Cycle, Test stroke, feed rates and line width, jog cross with step sizes" width="420">
+<img src="docs/manual-pen.png" alt="Pen step: profile, pen heights with − and +, Up, Down, Cycle, Test stroke, feed rates and pen width, jog cross with step sizes" width="420">
 
 ### Plot
 
@@ -158,7 +158,7 @@ The files in `extensions/tests/`, offered in the list at the arrow of Open SVG. 
 
 <img src="docs/tests/A4-landscape-line-width.png" alt="Two fans of eleven lines each, starting in one point" width="210" align="right">
 
-Measures how wide the pen really draws, after Piter Pasma. Eleven lines start in one point and fan out, so that the gap between neighbours grows by 1 mm for every 10 mm along the fan. The right fan draws every line twice, to compare a single with a double pass. Find where the lines stop touching, measure how far that is from the starting point in millimetres and divide by 10: that is the line width. Enter it as Line width in step 4; the board then draws the lines as wide as they come out, and the title block prints the value.
+Measures how wide the pen really draws, after Piter Pasma. Eleven lines start in one point and fan out, so that the gap between neighbours grows by 1 mm for every 10 mm along the fan. The right fan draws every line twice, to compare a single with a double pass. Find where the lines stop touching, measure how far that is from the starting point in millimetres and divide by 10: that is the line width. Enter it as Pen width in step 3; the board then draws the lines as wide as they come out, and the title block prints the value.
 
 <br clear="all">
 

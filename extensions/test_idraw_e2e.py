@@ -444,8 +444,9 @@ def check_narrow_layout(page):
 
 
 def check_speed_in_the_pen_step(page):
-    """Feed rates and line width stand in the Pen step; Save keeps them in the profile with the heights."""
+    """Feed rates and pen width stand in the Pen step; Save keeps them in the profile with the heights."""
     tab(page, 2)
+    expect(page.locator("label[for=line_width]")).to_have_text("Pen width (mm)")
     old = page.evaluate("() => [S.profile_name, S.state.profile]")
     for key, value in (("feed_draw", "1500"), ("feed_travel", "7000"), ("line_width", "0.5")):
         page.fill("#" + key, value)
