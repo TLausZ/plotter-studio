@@ -148,6 +148,7 @@ details#adj{margin:4px 0 8px} details#adj summary{display:flex;align-items:cente
 .panel h2{font:500 14px/20px var(--f);letter-spacing:.1px;margin:8px 0 4px}   /* 16 px above with the row before, 4 below */
 .panel p{margin:0 0 8px;color:var(--md-on-surface-variant)}
 .row{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap} .row .row{margin-bottom:0}
+.row:has(>.tf)>:not(.tf){margin-top:8px}   /* the label stands 8 px above its field: centre the rest on the field, not on both */
 .card{background:var(--md-surface-container-lowest);border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:var(--e1)}
 .jog{display:grid;grid-template-columns:40px 40px 40px 1fr;grid-template-rows:40px 40px 40px;gap:4px;align-items:center;margin:0}
 .jog .side2{grid-row:1/4;grid-column:4;padding-left:12px;display:flex;flex-direction:column;gap:12px;align-items:flex-start}

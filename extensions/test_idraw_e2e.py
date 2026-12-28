@@ -483,6 +483,18 @@ def check_speed_in_the_pen_step(page):
     wait_idle(page)
 
 
+def check_buttons_level_with_fields(page):
+    """A button beside a text field or list stands on the same middle line as the field's box."""
+    mid = lambda s: (lambda b: b["y"] + b["height"] / 2)(page.locator(s).bounding_box())
+    for step, field, buttons in ((0, "#port", ["#connBtn"]), (2, "#prof", ["#profSave", "#profDel"]), (3, "#plR", ["button[data-rot='1']"])):
+        tab(page, step)
+        if step == 3:
+            page.click("#adj summary")
+        for b in buttons:
+            assert abs(mid(field) - mid(b)) < 0.6, (b, mid(field), mid(b))
+    page.click("#adj summary")
+
+
 def check_delete_profile(page):
     """Pen step: the bin deletes the chosen profile after a question and goes back to Default, which stays;
     it is disabled while a plot runs."""
@@ -1063,7 +1075,7 @@ def check_drag_drawing(page):
 
 
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
-          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_delete_profile,
+          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
