@@ -495,8 +495,13 @@ def load_svg(path, hiding=False, progress=None):
     if part < 1 and svg.xpath("boolean(//@r | //@rx | //@ry | //@d[translate(., 'CcSsQqTtAa', '') != .])"):
         digest = read(tol)
     if hiding:
-        items = [(p.subpaths, str(p.fill).lower() != "none", p.fill_rule, p.has_stroke())
-                 for lyr in digest.layers for p in lyr.paths]
+        paths = [p for lyr in digest.layers for p in lyr.paths]
+        # No stroke anywhere, as in many logos: the outlines of the shapes are drawn, as without hiding. A shape
+        # without a fill given is black then, unless a style sheet, which is not read here, says otherwise.
+        bare = not any(p.has_stroke() for p in paths)
+        black = bare and svg.find(".//{http://www.w3.org/2000/svg}style") is None
+        items = [(p.subpaths, str(p.fill).lower() != "none" or black and p.fill is None, p.fill_rule,
+                  bare or p.has_stroke()) for p in paths]
         kept = iter(hide_lines(items, progress, tol))
         for lyr in digest.layers:
             for p in lyr.paths:

@@ -243,6 +243,22 @@ def test_lines_on_an_edge():
         assert load(size, ("M50 50h0z", line), (left, fill))[0] == 0 and load(size, ("M102 170h0z", line), (right, fill))[0] == 1
 
 
+def test_hide_lines_without_strokes():
+    """Nothing in the drawing has a stroke: the outlines are drawn, less what a later shape covers."""
+    import io
+
+    def load(low, high, head=""):       # two squares of 60 mm, the upper one covers a corner of 20 mm of the lower one
+        svg = ("<svg xmlns='http://www.w3.org/2000/svg' width='200mm' height='200mm' viewBox='0 0 200 200'>%s"
+               "<path d='M20 20h60v60h-60z' %s/><path d='M60 60h60v60h-60z' %s/></svg>") % (head, low, high)
+        layers = core.load_svg(io.StringIO(svg), hiding=True)[2]
+        return [round(core.path_length(p)) for layer in layers for p in layer.paths]
+    assert load("fill='red'", "fill='white'") == load("", "") == load("", "fill='white'") == [100, 100, 240], load("", "")
+    assert load("fill='red'", "fill='none'") == [240, 240]                              # nothing to cover it with
+    assert load("class='a'", "class='a'", "<style>.a{fill:none;stroke:#000}</style>") == [240, 240]     # fill not known
+    assert load("fill='red'", "fill='white' stroke='black'") == [240]                   # one stroke: a fill only covers
+    assert load("stroke='red'", "stroke='black'") == [240, 240]                         # line drawings often give no fill
+
+
 def test_origin_and_stop():
     t = Capture()
     p = core.Plotter()
@@ -517,6 +533,7 @@ if __name__ == "__main__":
     test_hide_lines()
     test_fill_edges()
     test_lines_on_an_edge()
+    test_hide_lines_without_strokes()
     test_origin_and_stop()
     test_raw_tracking()
     test_text_and_title_block()
