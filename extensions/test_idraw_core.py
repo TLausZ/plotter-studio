@@ -188,10 +188,59 @@ def test_fill_edges():
         twice = run % 4 > 1                                 # the shape drawn twice: with evenodd it covers nothing
         polys = [[(0, 0), (n, n)] + pts(n // (1 + twice) - 2)] * (1 + twice)
         lines = [[(-1, 1), (n + 1, 1)], [(1, -1), (1, n + 1)]] + [pts(6) for _ in range(5)]
-        for rule in ("nonzero", "evenodd"):
-            near, every = core._Fill(polys, rule), EveryEdge(polys, rule)
+        for how in (("nonzero",), ("evenodd",), ("nonzero", False, 0.3), ("evenodd", False, 0.3)):  # 0.3 mm beside the line
+            near, every = core._Fill(polys, *how), EveryEdge(polys, *how)
             for line in lines:
-                assert core._clip_polyline(line, near) == core._clip_polyline(line, every), (run, rule, line, polys)
+                line = [(x, y, 3) for x, y in line]
+                assert core._clip_polyline(line, near) == core._clip_polyline(line, every), (run, how, line, polys)
+
+
+def test_lines_on_an_edge():
+    """Hide lines, a line along the edge of a filled shape: it stays, whole, if the shape is only filled, and
+    goes if the shape draws the edge again. The same in a small drawing."""
+    import io
+
+    def cut(pts, *polys, stroked=False):    # an edge without a stroke is 1 wide here: the places can be worked out
+        r = core.hide_lines([([pts], False, None, True)] + [([p], True, "nonzero", stroked) for p in polys], None, 1)[0]
+        return [[(round(x, 3), round(y, 3)) for x, y in p] for p in r]
+    square = [(0, 0), (10, 0), (10, 10), (0, 10)]       # hides a line at 45 degrees where both sides are in it
+    assert cut([(-5, 0), (10, 15)], square) == [[(-5, 0), (-0.707, 4.293), (0.707, 5.707)],
+                                                [(4.293, 9.293), (5.707, 10.707), (10, 15)]]
+    for shape in (square, square + square[:1]):         # with a stroke, open or closed: exactly at the edge
+        assert cut([(-5, 0), (10, 15)], shape, stroked=True) == [[(-5, 0), (0, 5)], [(5, 10), (10, 15)]]
+    flat, below, spike = [(0, 0), (20, 0)], [(-5, -9), (25, -9), (25, 0), (-5, 0)], [(10, 0.5), (0, 1.5), (20, 1.5)]
+    assert len(cut(flat, below)) == len(cut(flat, spike)) == 1                              # each covers one side
+    assert cut(flat, below, spike) == cut(flat, spike, below) == [[(0, 0), (5, 0)], [(15, 0), (20, 0)]]
+    line, fill, both = ("fill='%s' stroke='%s'" % c for c in (("none", "black"), ("white", "none"), ("white", "black")))
+
+    def load(size, *shapes):
+        svg = "<svg xmlns='http://www.w3.org/2000/svg' width='%gmm' height='%gmm' viewBox='0 0 200 200'>%s</svg>" % (
+            size, size, "".join("<path d='%s' %s/>" % s if len(s) == 2 else "<circle cx='100' cy='100' r='60' %s/>" % s for s in shapes))
+        paths = [p for layer in core.load_svg(io.StringIO(svg), hiding=True)[2] for p in layer.paths]
+        return len(paths), sum(map(core.path_length, paths)) * 200 / size
+
+    def same(a, b):
+        return a[0] == b[0] and abs(a[1] - b[1]) < 0.5
+    curves = "M160 100C160 133.137 133.137 160 100 160S40 133.137 40 100 66.863 40 100 40 160 66.863 160 100Z",
+    star = "M%sZ" % "L".join("%.3f %.3f" % (100 + r * math.cos(k * math.pi / 9), 100 + r * math.sin(k * math.pi / 9))
+                             for k in range(18) for r in ((60, 18)[k % 2],)),
+    left, right, edge = "M20 20H100L110 180H20Z", "M100 20H180V180H110Z", "M100 20L110 180"
+    for size in (200, 6):
+        for shape in ((), curves, star):       # a circle, the same as curves (its Z has no length), a star
+            alone = load(size, (*shape, line))
+            assert alone[0] == 1 and alone[1] > 370, alone
+            assert same(load(size, (*shape, line), (*shape, fill)), alone), (size, shape)
+            assert same(load(size, (*shape, line), (*shape, both)), alone), (size, shape)
+        circle = load(size, (line,))
+        assert same(load(size, (line,), (*curves, fill)), circle) and same(load(size, (*curves, line), (fill,)), circle)
+        long = math.hypot(10, 160)
+        assert same(load(size, (edge, line), (left, fill)), (1, long)) and same(load(size, (edge, line), (right, fill)), (1, long))
+        assert load(size, (edge, line), (left, fill), (right, fill))[0] == 0        # a shape on both sides
+        assert load(size, (edge, line), (right, fill), (left, fill))[0] == 0
+        assert load(size, ("M99 20L109 180", line), (left, fill))[0] == 0           # beside the edge, not on it
+        opened = right.replace("Z", "")                                             # no outline on the side that closes it
+        assert same(load(size, (edge, line), (opened, both)), (2, long + 80 + 160 + 70)), load(size, (edge, line), (opened, both))
+        assert load(size, ("M50 50h0z", line), (left, fill))[0] == 0 and load(size, ("M102 170h0z", line), (right, fill))[0] == 1
 
 
 def test_origin_and_stop():
@@ -467,6 +516,7 @@ if __name__ == "__main__":
     test_estimate_and_timing()
     test_hide_lines()
     test_fill_edges()
+    test_lines_on_an_edge()
     test_origin_and_stop()
     test_raw_tracking()
     test_text_and_title_block()

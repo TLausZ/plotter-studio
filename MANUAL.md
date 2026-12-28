@@ -116,7 +116,7 @@ The dialog before a paused layer:
 
 <img src="docs/ui/pause-dialog.png" alt="Dialog Pause before layer !2 Detail red with the buttons Stop and Continue" width="480">
 
-Hide lines behind filled shapes drops the parts of lines that lie behind a filled shape drawn later in the document, as if the shape covered them. The drawing is loaded again when the box is toggled. If that takes longer, as with thousands of large fills on top of each other, a bar shows how far it is.
+Hide lines behind filled shapes drops the parts of lines that lie behind a filled shape drawn later in the document, as if the shape covered them. A line along the edge of such a shape stays if the shape has no stroke; if it has one, the edge is drawn once. The drawing is loaded again when the box is toggled. If that takes longer, as with thousands of large fills on top of each other, a bar shows how far it is.
 
 <img src="docs/ui/hiding-progress.png" alt="Busy dialog Removing hidden lines, 4 s, 62 %, with a bar" width="592">
 

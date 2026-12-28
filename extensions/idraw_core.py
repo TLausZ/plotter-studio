@@ -283,10 +283,13 @@ class Layer:
 
 class _Fill:
     """A filled shape made of closed polygons, by SVG fill rule. Its edges are sorted into bands along x and
-    along y, about one edge per band, so a short line is compared with the few edges beside it."""
+    along y, about one edge per band, so a short line is compared with the few edges beside it.
+    drawn: its outline is drawn too, on every edge. beside: how far beside a line to look, see _clip_polyline."""
 
-    def __init__(self, polys, rule):
-        self.rule, self.box = rule, _box(polys)
+    def __init__(self, polys, rule, drawn=True, beside=1e-9):
+        x0, y0, x1, y1 = _box(polys)
+        self.rule, self.drawn, self.beside = rule, drawn, beside
+        self.box = x0 - beside, y0 - beside, x1 + beside, y1 + beside
         self.edges = [(*a, *b) for p in polys for a, b in zip(p, p[1:] + p[:1])]
         self.bands = [None, None]
 
@@ -322,41 +325,58 @@ class _Fill:
 
 
 def _clip_polyline(pts, fill):
-    """Parts of the open polyline pts that lie outside the filled shape."""
-    out, cur = [], []
-    for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+    """Parts of the open polyline pts that show beside the filled shape. A point is (x, y, free): free tells which
+    sides of the line to that point no shape has covered yet (1 + 2). The line shows as long as one side is free.
+    Both sides are looked at fill.beside away from the line: exactly on it, rounding would decide for a line
+    along an edge of the shape. Of such a line one side stays free. If the shape draws its edges itself, the
+    line is left out there: the edge is drawn anyway."""
+    out, cur, cut, w, covers = [], [], False, fill.beside, fill.covers
+    for (ax, ay, _free), (bx, by, free) in zip(pts, pts[1:]):
         x0, x1 = (ax, bx) if ax < bx else (bx, ax)
         y0, y1 = (ay, by) if ay < by else (by, ay)
         if _apart((x0, y0, x1, y1), fill.box):
-            cur = cur or [(ax, ay)]
-            cur.append((bx, by))
+            cur = cur or [(ax, ay, 0)]
+            cur.append((bx, by, free))
             continue
-        ts = [0.0, 1.0]
-        for cx, cy, dx, dy in min(fill.near(0, x0, x1), fill.near(1, y0, y1), key=len):
-            den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
-            if abs(den) < 1e-12:
+        ex, ey = bx - ax, by - ay
+        d = math.hypot(ex, ey) or 1.0
+        lim, ts = w * d, [0.0, 1.0]
+        for cx, cy, dx, dy in min(fill.near(0, x0 - w, x1 + w), fill.near(1, y0 - w, y1 + w), key=len):
+            # how far the ends of the edge are from the line, times d
+            c, e = (cx - ax) * ey - (cy - ay) * ex, (dx - ax) * ey - (dy - ay) * ex
+            if c > lim and e > lim or c < -lim and e < -lim:
                 continue
-            t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den
-            u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den
-            if 0 < t < 1 and 0 <= u <= 1:
-                ts.append(t)
+            for s in (lim, -lim):
+                if (c > s) != (e > s):      # the edge crosses this side
+                    u = (s - c) / (e - c)
+                    t = ((cx + (dx - cx) * u - ax) * ex + (cy + (dy - cy) * u - ay) * ey) / (d * d)
+                    if 0 < t < 1:
+                        ts.append(t)
         ts.sort()
+        nx, ny = ey * w / d, -ex * w / d
+        least = min(1e-5 / d, 0.01)         # a corner that only touches the line does not break it
         for t0, t1 in zip(ts, ts[1:]):
-            if t1 - t0 < 1e-9:
+            if t1 - t0 < least:
                 continue
-            p0 = (ax + (bx - ax) * t0, ay + (by - ay) * t0)
-            p1 = (ax + (bx - ax) * t1, ay + (by - ay) * t1)
-            if fill.covers((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2):
+            x, y = ax + ex * (t0 + t1) / 2, ay + ey * (t0 + t1) / 2
+            covered = covers(x + nx, y + ny) + 2 * covers(x - nx, y - ny)
+            if covered and fill.drawn:
+                covered = 3
+            if free & ~covered:
+                if not cur:
+                    cur = [(ax + ex * t0, ay + ey * t0, free & ~covered)]
+                    # in a sharp inner corner both sides are covered for a moment: no pen lift there
+                    if out and math.dist(out[-1][-1][:2], cur[0][:2]) < 2 * w:
+                        cur = out.pop() + cur
+                cur.append((ax + ex * t1, ay + ey * t1, free & ~covered))
+            else:
                 if len(cur) > 1:
                     out.append(cur)
-                cur = []
-            else:
-                if not cur:
-                    cur = [p0]
-                cur.append(p1)
+                cur, cut = [], True
     if len(cur) > 1:
         out.append(cur)
-    return out
+    # what is left of a cut line, but shorter than a pen is wide (0.2 mm in a drawing of 200 mm), would be a dot
+    return [p for p in out if any(math.dist(q[:2], p[0][:2]) > 4 * w for q in p)] if cut else out
 
 
 def _box(polys):
@@ -375,18 +395,22 @@ def _apart(a, b):
     return a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1]
 
 
-def hide_lines(items, progress=None):
+def hide_lines(items, progress=None, beside=0.002):
     """items: [(subpaths, filled, fill_rule, stroked)] in z-order, bottom first; every subpath
     is a point list. Returns [[polyline, ...]] per item: the stroked parts not covered by a
     filled item above. A filled item hides everything below it, its own outline included.
+    A line along the edge of a filled item is left out if that item has a stroke, which draws the edge, and
+    stays if it has none. Then the edge is beside wide: the same curve in another element is off by as much.
     progress: called with the part done, 0 to 1."""
     # Only fills whose box meets the line's box are looked at; they are found through a grid of
     # about one fill per cell, so thousands of fills far from each other cost little.
     fills = {}
-    for i, (subs, filled, rule, _s) in enumerate(items):
+    for i, (subs, filled, rule, stroked) in enumerate(items):
         polys = [sp for sp in subs if len(sp) > 2] if filled else []
         if polys:
-            fills[i] = _Fill(polys, rule)
+            # an open path has no stroke on the side that closes the shape
+            drawn = stroked and all(math.dist(p[0], p[-1]) <= beside for p in polys)
+            fills[i] = _Fill(polys, rule, drawn, 1e-9 if stroked else beside)       # lines end exactly at a stroke
     grid, cells = {}, None
     if fills:
         x0, y0, x1, y1 = _box([[b[:2], b[2:]] for b in (f.box for f in fills.values())])
@@ -406,11 +430,13 @@ def hide_lines(items, progress=None):
         lines = [list(sp) for sp in subs if len(sp) > 1] if stroked else []
         if lines and fills:
             box = _box(lines)
+            lines = [[(x, y, 3) for x, y in ln] for ln in lines]
             for k in sorted({k for c in cells(box) for k in grid.get(c, ()) if k > i}):
                 if not _apart(box, fills[k].box):
                     lines = [piece for ln in lines for piece in _clip_polyline(ln, fills[k])]
                     if not lines:
                         break
+            lines = [[(x, y) for x, y, _free in ln] for ln in lines]
         result.append(lines)
     if progress:
         progress(1)
@@ -465,12 +491,13 @@ def load_svg(path, hiding=False, progress=None):
     # and with a tolerance of 0 (all of the drawing in one point) reading would never end.
     x0, y0, x1, y1 = _box(s for lyr in digest.layers for p in lyr.paths for s in p.subpaths)
     part = max(x1 - x0, y1 - y0) * 25.4 / 200
+    tol = 0.002 * min(max(part, 0.01), 1)
     if part < 1 and svg.xpath("boolean(//@r | //@rx | //@ry | //@d[translate(., 'CcSsQqTtAa', '') != .])"):
-        digest = read(0.002 * max(part, 0.01))
+        digest = read(tol)
     if hiding:
         items = [(p.subpaths, str(p.fill).lower() != "none", p.fill_rule, p.has_stroke())
                  for lyr in digest.layers for p in lyr.paths]
-        kept = iter(hide_lines(items, progress))
+        kept = iter(hide_lines(items, progress, tol))
         for lyr in digest.layers:
             for p in lyr.paths:
                 p.subpaths = next(kept)     # empty for hidden or unstroked paths; flatten drops them

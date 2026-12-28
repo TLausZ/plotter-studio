@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: fixed: with Hide lines, an outline below the same shape filled without a stroke lost about half of its length (a circle of 377 mm kept 196 mm in 20 pieces). It stays whole now. If the shape above has a stroke, the edge is drawn once; before, parts of it were drawn twice.
 - 28 Dec 2026: a small drawing stays round when it is enlarged: below 200 mm the curves are read as finely as in a drawing of 200 mm (an icon of 6 mm filling an A4 sheet: 0.01 instead of 0.66 mm beside the curve).
 - 28 Dec 2026: points that make no difference (at most 0.01 mm beside the line drawn) are left out: about half the commands for drawings with many points.
 - 28 Dec 2026: fixed: Fit to paper on a sheet no wider or higher than its margins (20 mm) gave a scale of 0 or below.

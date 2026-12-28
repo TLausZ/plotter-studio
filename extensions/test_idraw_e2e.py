@@ -1253,12 +1253,12 @@ def check_title_block_follows_the_pen_fields(page):
 def check_hidden_lines_progress(page):
     """While hidden lines take long the busy dialog shows a bar and the percentage, which only grow; a quick drawing shows none."""
     core, real = idraw_server.core, idraw_server.core.hide_lines
-    def slow(items, progress=None):
+    def slow(items, progress=None, *rest):
         for i in range(10):
             progress(i / 10)
             time.sleep(0.25)
         progress(1)
-        return real(items)
+        return real(items, None, *rest)
     tab(page, 3)
     page.evaluate("""() => { window.seen = []; const bar = $('busyBar');
         new MutationObserver(() => { if (!bar.hidden) seen.push([+bar.getAttribute('aria-valuenow'), $('busyTitle').textContent, $('busyPct').textContent]); })
