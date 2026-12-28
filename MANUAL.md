@@ -88,7 +88,9 @@ Cycle lowers the pen, waits half a second and raises it. Test stroke draws a 30 
 
 Drawing and Travel are the feed rates with the pen down and up, in mm/min. Pen width is the width of the line you measured on paper, in mm. The title block prints it behind the name of the profile, and the board draws the lines that wide; the plot itself does not change.
 
-Heights, feed rates and pen width form a profile. Type a name under "Save as" and click Save to keep it; choose it later in Profile.
+Heights, feed rates and pen width form a profile. Type a name under "Save as" and click Save to keep it; choose it later in Profile. A changed name makes another profile, it does not rename the old one. The bin deletes the profile that is chosen, after a question; Default stays.
+
+<img src="docs/ui/profile.png" alt="Profile group: Profile list and Save as with Fineliner 0.5, the Save button and the bin" width="479">
 
 <img src="docs/manual-pen.png" alt="Pen step: profile, pen heights with − and +, Up, Down, Cycle, Test stroke, feed rates and pen width, jog cross with step sizes" width="420">
 

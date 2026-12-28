@@ -16,6 +16,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 28 Dec 2026: pen profiles can be deleted (bin beside Save).
 - 28 Dec 2026: title block: rows are links to their settings, its width follows the text, long texts are no longer cut.
 - 28 Dec 2026: Machine view is disabled until the travel range is known, before it did nothing.
 - 28 Dec 2026: fixed: the board stayed empty when the page started in the Paper step.

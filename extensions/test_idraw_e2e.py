@@ -483,6 +483,34 @@ def check_speed_in_the_pen_step(page):
     wait_idle(page)
 
 
+def check_delete_profile(page):
+    """Pen step: the bin deletes the chosen profile after a question and goes back to Default, which stays;
+    it is disabled while a plot runs."""
+    tab(page, 2)
+    bin_, old = page.locator("#profDel"), page.evaluate("() => S.profile_name")
+    page.fill("#profName", "to <b>delete</b>")
+    page.click("#profSave")
+    page.wait_for_function("() => S.profile_name === 'to <b>delete</b>'")
+    page.evaluate("() => cmd('set_profile', {line_width: 0.9})")
+    page.evaluate("() => { S.state.status = 'plotting'; renderReadout(); }")
+    expect(bin_).to_be_disabled()
+    page.evaluate("() => { S.state.status = 'ready'; renderReadout(); }")
+    bin_.click()
+    expect(page.locator("#delText")).to_have_text("to <b>delete</b>")
+    page.click("#delCancel")
+    assert page.evaluate("() => 'to <b>delete</b>' in S.profiles")
+    bin_.click()
+    page.click("#delGo")
+    page.wait_for_function("() => S.profile_name === 'Default' && !('to <b>delete</b>' in S.profiles)")
+    assert page.evaluate("() => S.state.profile.line_width === S.profiles.Default.line_width")
+    expect(bin_).to_be_disabled()
+    assert "error" in page.evaluate("() => fetch('/api/cmd', {method: 'POST', body: JSON.stringify({cmd: 'delete_profile', name: 'Default'})}).then(r => r.json())")
+    page.reload()                                               # gone from the settings too
+    page.wait_for_function("() => S && !('to <b>delete</b>' in S.profiles)")
+    page.evaluate("n => cmd('load_profile', {name: n})", old)
+    page.wait_for_function("n => S.profile_name === n", arg=old)
+
+
 def check_reset_button(page):
     select_cmd(page, "#unit", "cm")
     page.locator("#zoom").fill("6")
@@ -1035,7 +1063,7 @@ def check_drag_drawing(page):
 
 
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
-          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step,
+          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,

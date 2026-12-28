@@ -16,7 +16,7 @@ docs/tests/<name>.png (MANUAL.md, "Test drawings"):
 
 docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element):
     Crops of single elements at device scale 2, on the demo drawing, A4 landscape, 1:1, iDraw A4,
-    connected and homed: app-bar (status to Stop), open-svg, paper-same, placement (Position, scale, rotation unfolded),
+    connected and homed: app-bar (status to Stop), profile, open-svg, paper-same, placement (Position, scale, rotation unfolded),
     layers, sort-result (Sort paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     pause (the button while plotting), pause-dialog (before "!2 Detail red"), board-tools (corner button and
     zoom), title-block, sheet-machine, machine-unknown (after Release motors), splitter, command-reference,
@@ -195,6 +195,12 @@ def ui_crops(page):
     shot("../manual-connect", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#connBtn", "#model", "#panel .grp:last-child")], pad=6))
     tab(page, 2)
     shot("../manual-pen", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#profSave", "#panel .hint")], pad=6))
+    page.evaluate("() => cmd('save_profile', {name: 'Fineliner 0.5'})")
+    page.wait_for_function("() => S.profile_name === 'Fineliner 0.5'")
+    shot("profile", page.locator("#profSave").locator("xpath=.."))
+    page.click("#profDel")
+    page.click("#delGo")
+    page.wait_for_function("() => S.profile_name === 'Default'")
     tab(page, 1)
     shot("paper-same", page.locator("#paperSame"))
     shot("../manual-paper", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#fmt", "#orient", "#panel .hint")], pad=16))

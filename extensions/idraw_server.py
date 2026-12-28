@@ -17,7 +17,8 @@ HTTP interface (all JSON, used by idraw_web.html; usable by other clients too):
 Commands: connect(port), disconnect, home, jog(dx,dy in mm), goto(x,y), raw(line), pen_up,
 pen_down, pen_toggle, nudge_z(delta), set_origin, release_motors, lock_motors,
 motors_off, frame(kind=paper|drawing), test(name), test_stroke, cycle, plot, stop,
-pause (after the current path), resume, set_profile(fields), load_profile(name), save_profile(name), set_paper(w,h,
+pause (after the current path), resume, set_profile(fields), load_profile(name), save_profile(name),
+delete_profile(name; not Default), set_paper(w,h,
 name,orient), set_pos_mode(mode), set_placement(mode: 1:1|center|fit), set_layer(index,enabled,pause),
 set_model(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|next; next = the corner button), load_test(name from tests/, "" = the document), reset,
 open_svg(name, data: the file in base64; replaces the document, a file that cannot be read changes nothing).
@@ -59,7 +60,7 @@ HTML_FILE = os.path.join(HERE, "idraw_web.html")
 # commands that change the paths or their order: refused while a plot runs or waits, because board,
 # progress and resume count the paths as they were at the start. LOCKED in idraw_web.html matches.
 PLOT_LOCKED = {"set_paper", "set_placement", "set_transform", "move_by", "rotate", "align", "set_layer", "set_hiding",
-               "set_sorting", "load_test", "open_svg", "set_title_block", "set_model", "reset"}
+               "set_sorting", "load_test", "open_svg", "set_title_block", "set_model", "reset", "delete_profile"}
 
 
 class Session:
@@ -412,6 +413,18 @@ class Session:
             p.profile = dict(self.profiles[name])
             p.emit("state", None)
             return {"ok": True}
+        if cmd == "delete_profile":
+            name = a.get("name")
+            if name == "Default" or name not in self.profiles:
+                return {"error": "This profile cannot be deleted."}
+            del self.profiles[name]
+            if name == self.profile_name:
+                self.profile_name = "Default"
+                p.profile = dict(self.profiles.setdefault("Default", dict(core.DEFAULT_PROFILE)))
+                p.emit("state", None)
+            self.save()
+            self.say("Profile \"%s\" deleted." % name)
+            return {"ok": True}
         if cmd == "save_profile":
             name = (a.get("name") or self.profile_name).strip()
             if not name:
@@ -633,7 +646,7 @@ class Handler(BaseHTTPRequestHandler):
         # settings commands change what the preview shows; push a fresh snapshot
         if args.get("cmd") in ("set_paper", "set_placement", "set_layer", "load_profile",
                                "set_unit", "set_pos_mode", "connect", "disconnect", "set_model",
-                               "set_title_block", "save_profile", "reset", "load_test", "open_svg", "set_hiding", "set_sorting",
+                               "set_title_block", "save_profile", "delete_profile", "reset", "load_test", "open_svg", "set_hiding", "set_sorting",
                                "set_transform", "move_by", "rotate", "align"):
             self.session.broadcast("snapshot", self.session.snapshot())
         self._json(result)
