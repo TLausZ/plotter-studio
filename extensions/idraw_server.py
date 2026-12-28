@@ -114,6 +114,11 @@ class Session:
         self.svg_error = None
         self.clients = []
         self.log = collections.deque(maxlen=300)
+        self.settings_error = None
+        if self.settings.pop("damaged", None):
+            self.settings_error = ("The settings file could not be read. Pen profiles and settings are back to the defaults, check the "
+                                   "pen heights before you plot. The file is kept as %s.damaged." % os.path.basename(core.SETTINGS_FILE))
+            self.log.append("! " + self.settings_error)
         self.progress = None
         self.pause_layer = None
         self.svg_path = svg_path            # the document: from the command line or open_svg
@@ -357,7 +362,7 @@ class Session:
             "orient": self.orient, "pos_mode": self.pos_mode, "placement": self.placement,
             "tf": self.cur_tf(), "content": box,
             "tb_index": len(self.layers) if self.tb_corner != "off" else None,   # stroke layer index of the title block
-            "page": self.page, "svg_name": self.svg_name, "svg_error": self.svg_error,
+            "page": self.page, "svg_name": self.svg_name, "svg_error": self.svg_error, "settings_error": self.settings_error,
             "layers": [{"name": l.name, "enabled": l.enabled, "pause": l.pause, "n": len(l.paths)} for l in placed[:len(self.layers)]]
                       + [{"name": self.tb_layer.name, "enabled": self.tb_corner != "off", "pause": self.tb_layer.pause,
                           "n": len(self.tb_layer.paths) if self.tb_corner != "off" else None}],   # Plot box = title block on/off

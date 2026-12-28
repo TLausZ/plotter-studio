@@ -266,6 +266,22 @@ def check_errors_stay_in_a_window(page):
     expect(page.locator("#status")).to_have_text("ready")
 
 
+def check_damaged_settings(page):
+    """Started with a settings file that could not be read: the page says so in the error window, also after a reload."""
+    session, text = idraw_server.Handler.session, "The settings file could not be read."
+    session.settings_error = text
+    try:
+        for _ in range(2):
+            page.reload()
+            expect(page.locator("#errPop")).to_contain_text(text)
+            page.click("#errClose")
+            select_cmd(page, "#unit", "cm")                   # closed for good: another snapshot does not open it again
+            select_cmd(page, "#unit", "mm")
+            expect(page.locator("#errPop")).to_be_hidden()
+    finally:
+        session.settings_error = None
+
+
 def check_busy_lights_up_the_status(page):
     """A key pressed while the carriage still moves: the status chip lights up, a held key adds one line to the log."""
     lit = "() => $('status').getAnimations().some(a => a.id === 'busy')"
@@ -1580,7 +1596,7 @@ def check_names_are_text(page):
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
 
 
-CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
+CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_damaged_settings, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,

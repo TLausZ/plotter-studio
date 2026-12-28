@@ -241,16 +241,27 @@ class SerialTransport:
 #    "profiles": {"Default": {pen_up, pen_down, feed_draw, feed_travel, line_width}}}
 
 def load_settings():
+    """The saved settings, {} without a file. A damaged file is kept with .damaged behind its name, else the
+    next save would write over it and all its pen profiles; the result is {"damaged": True} then."""
     try:
         with open(SETTINGS_FILE) as f:
             return json.load(f)
-    except (OSError, ValueError):
+    except OSError:
         return {}
+    except ValueError:
+        os.replace(SETTINGS_FILE, SETTINGS_FILE + ".damaged")
+        return {"damaged": True}
 
 
 def save_settings(data):
-    with open(SETTINGS_FILE, "w") as f:
-        json.dump(data, f, indent=2)
+    """Written whole or not at all, whatever ends the program or the power in between."""
+    text = json.dumps(data, indent=2)
+    tmp = "%s.%d-%d.tmp" % (SETTINGS_FILE, os.getpid(), threading.get_ident())     # requests run in threads
+    with open(tmp, "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, SETTINGS_FILE)
 
 
 DEFAULT_PROFILE = {"pen_up": 0.5, "pen_down": 5.0, "feed_draw": 2000,

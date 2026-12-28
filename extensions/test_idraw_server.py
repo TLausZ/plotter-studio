@@ -200,6 +200,45 @@ def bad_numbers():
     httpd.shutdown()
 
 
+def damaged_settings():
+    """A settings file that cannot be read is kept, with the pen profiles in it, and the page says so. A save that does not
+    get to its end leaves the old file as it was."""
+    core, keep = idraw_server.core, idraw_server.core.SETTINGS_FILE
+
+    def read(name):
+        with open(name) as f:
+            return f.read()
+    with tempfile.TemporaryDirectory() as folder:
+        core.SETTINGS_FILE = os.path.join(folder, "settings.json")
+        assert core.load_settings() == {}                    # a new user: nothing to say
+        s = idraw_server.Session(sim=True)
+        assert s.settings_error is None and s.snapshot()["settings_error"] is None and not s.log
+        s.command({"cmd": "save_profile", "name": "Fineliner"})
+        whole, fsync = read(core.SETTINGS_FILE), os.fsync
+        assert os.listdir(folder) == ["settings.json"] and "Fineliner" in idraw_server.Session(sim=True).profiles
+
+        def disk_full(_fd):
+            raise OSError("no space")
+        os.fsync = disk_full
+        try:
+            s.command({"cmd": "save_profile", "name": "Brush"})
+            raise AssertionError("saved on a full disk")
+        except OSError:
+            assert read(core.SETTINGS_FILE) == whole
+        finally:
+            os.fsync = fsync
+        for half in (whole[:200], "", "\0" * 300):           # as after a power cut
+            with open(core.SETTINGS_FILE, "w") as f:
+                f.write(half)
+            s = idraw_server.Session(sim=True)
+            assert s.profiles == {"Default": core.DEFAULT_PROFILE} and "damaged" not in s.settings
+            assert "settings.json.damaged" in s.snapshot()["settings_error"] and s.log[0] == "! " + s.settings_error
+            s.command({"cmd": "set_unit", "unit": "cm"})     # writes the new file
+            assert read(core.SETTINGS_FILE + ".damaged") == half and '"cm"' in read(core.SETTINGS_FILE)
+            assert idraw_server.Session(sim=True).settings_error is None        # said once
+    core.SETTINGS_FILE = keep
+
+
 def events(base):
     """The events of a new connection to the server, as (kind, data)."""
     with urllib.request.urlopen(base + "/api/events", timeout=5) as r:
@@ -367,6 +406,7 @@ def main():
     open_svg()
     other_websites()
     bad_numbers()
+    damaged_settings()
     drawing_sent_when_changed()
     drawing_reused()
     print("ok")

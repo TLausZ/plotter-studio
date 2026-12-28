@@ -418,6 +418,7 @@ function connectEvents() {
     // another pen width or feed changes the title block or the joined paths and sends a snapshot: the fields of the Pen step may be in use, leave them
     const same = o => JSON.stringify([o.profile_name, Object.keys(o.profiles), o.unit]);
     penStepStays = !!prev && step === 2 && same(prev) === same(S); renderAll(); penStepStays = false;
+    if (S.settings_error && S.settings_error !== prev?.settings_error) showError(S.settings_error);   // on every page opened until the next start
     snaps++; if (snapWait) { snapWait(); snapWait = null; }
   };
   const waiting = [], next = () => waiting.splice(0).forEach(onSnapshot);   // in the order they came

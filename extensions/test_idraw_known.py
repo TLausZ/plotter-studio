@@ -265,23 +265,6 @@ def test_pen_heights_in_a_pause():
         p.stop()
 
 
-def test_damaged_settings():
-    """A settings file that cannot be read is kept, and the log says so. Now the next change overwrites it and
-    all pen profiles are gone."""
-    idraw_server.Session(sim=True).command({"cmd": "save_profile", "name": "Fineliner"})
-    with open(core.SETTINGS_FILE) as f:
-        half = f.read()[:200]                       # as after a power cut
-    with open(core.SETTINGS_FILE, "w") as f:
-        f.write(half)
-    s, folder, kept = idraw_server.Session(sim=True), os.path.dirname(core.SETTINGS_FILE), []
-    s.command({"cmd": "set_unit", "unit": "cm"})
-    for name in os.listdir(folder):
-        with open(os.path.join(folder, name)) as f:
-            kept += [name] if f.read() == half else []
-    assert kept, "overwritten"
-    assert any("settings" in l.lower() for l in s.log), "not a word about it"
-
-
 def test_what_is_left_out():
     """Text and images cannot be plotted. The page can tell: a snapshot of a drawing with them differs from
     one without."""
