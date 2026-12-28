@@ -248,9 +248,9 @@ The line between board and log can be dragged to change their size; double-click
 
 ## Keyboard
 
-Keys work when no input field has focus. Without a connection they move nothing, and neither do the buttons; a small window under step 1 then says so.
+Keys work when no input field has focus. While the plotter still moves, a key or button is refused and the status at the top lights up amber for a moment. Without a connection they move nothing, and neither do the buttons; a small window under step 1 then says so.
 
-<img src="docs/ui/not-connected.png" alt="Steps, below 1 Connect the window: Not connected, Choose the port and click Connect in step 1 first." width="527">
+<img src="docs/ui/status-busy.png" alt="Status chip Moving, lit up amber" width="88"> &nbsp; <img src="docs/ui/not-connected.png" alt="Steps, below 1 Connect the window: Not connected, Choose the port and click Connect in step 1 first." width="527">
 
 | Key | Action |
 |---|---|

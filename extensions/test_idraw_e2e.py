@@ -154,6 +154,28 @@ def check_nothing_is_silent_without_connection(page):
     wait_idle(page)
 
 
+def check_busy_lights_up_the_status(page):
+    """A key pressed while the carriage still moves: the status chip lights up, a held key adds one line to the log."""
+    lit = "() => $('status').getAnimations().some(a => a.id === 'busy')"
+    busy = "() => $('log').textContent.split('! Busy').length - 1"
+    before = page.evaluate(busy)
+    assert not page.evaluate(lit)
+    replies = page.evaluate("""async () => { const r = [await cmd('goto', {x: 200, y: 150})];
+        for (let i = 0; i < 4; i++) r.push(await cmd('jog', {dx: 1, dy: 0}));
+        return [r, $('status').getAnimations().some(a => a.id === 'busy')]; }""")
+    assert replies[0][0] == {"ok": True} and all(r["error"].startswith("Busy") for r in replies[0][1:]), replies
+    assert replies[1] and page.evaluate(busy) == before + 1, (replies, before)
+    looks = page.evaluate("""() => { const s = $('status'), look = () => { const c = getComputedStyle(s); return [c.backgroundColor, c.boxShadow]; };
+        return ['moving', 'plotting', 'paused'].map(k => { s.getAnimations().forEach(a => a.cancel()); s.className = 'chip ' + k;
+            const rest = look(); flashStatus(); const a = s.getAnimations().find(a => a.id === 'busy'); a.pause(); a.currentTime = 100;
+            const lit = look(); a.cancel(); return [k, rest, lit]; }); }""")
+    assert all(rest[1] == "none" and lit[1] != "none" for _, rest, lit in looks) and looks[0][1][0] != looks[0][2][0], looks   # visible in every busy state
+    page.wait_for_function("() => !$('status').getAnimations().some(a => a.id === 'busy')")
+    wait_idle(page)
+    page.evaluate("() => cmd('goto', {x: 0, y: 0})")
+    wait_idle(page)
+
+
 def check_steps_fit_without_scrolling(page):
     for i in range(4):
         tab(page, i)
@@ -1131,7 +1153,7 @@ def check_drag_drawing(page):
     page.wait_for_function("(x) => S.placement === '1:1' && Math.abs(S.content[0] - x) < 0.01", arg=c0[0])
 
 
-CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
+CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_busy_lights_up_the_status, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,

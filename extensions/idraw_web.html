@@ -356,9 +356,16 @@ async function cmd(name, args) {
     // the server sends the snapshot before it answers, but on another connection: wait until it is drawn
     if (SNAP_CMDS.includes(name) && snaps === s0) await new Promise(res => { snapWait = res; setTimeout(res, 30000); });
     if (j.error === 'Not connected.') { if (!notConnected()) return j; }   // a held key: one line in the log, not hundreds
+    if (j.error?.startsWith('Busy') && !flashStatus()) return j;
     if (j.error) logLine('! ' + j.error);   // after the snapshot, which writes the log again
     return j;
   } finally { busyOff(); }
+}
+function flashStatus() {   // refused because the plotter still moves: the chip that says so lights up; false while it does
+  const s = $('status');
+  if (s.getAnimations().some(a => a.id === 'busy')) return false;
+  const on = {background: 'var(--md-amber)', color: 'var(--md-on-surface)', boxShadow: '0 0 0 4px var(--md-amber)'};   // the ring shows on the amber paused chip too
+  s.animate([on, {...on, offset: .5}, {}], {duration: 600, id: 'busy'}); return true;
 }
 function notConnected() {   // under the step "1 Connect", which stays free to click; false if it is open already
   const p = $('connPop'), r = document.querySelector('#steps li').getBoundingClientRect();
