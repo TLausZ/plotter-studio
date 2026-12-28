@@ -80,6 +80,7 @@ class Session:
         self.tb_last = self.settings.get("tb_last", "br")       # where turning it on puts it: the box, or the corner button from off
         self.hiding = bool(self.settings.get("hiding", False))  # hidden-line removal on load
         self.sorting = bool(self.settings.get("sorting", False))  # paths sorted for less travel
+        self.tb_boxes = []                                    # [label, x, y, w, h] of its rows, for the clicks on the board
         self.tb_layer = core.Layer("Title block", [])          # virtual last layer, shown and plotted unless tb_corner is off
         self.placement = "1:1"     # a preset (core.PLACEMENTS) or "custom", which uses self.tf
         self.tf = core.preset("1:1", (297.0, 210.0), core.PAPER_FORMATS["A4"])
@@ -218,7 +219,7 @@ class Session:
         if self.tb_corner == "off":
             return layers
         if not self.plotting:   # unit and pen profile may change during a plot; the block shows what is being drawn
-            self.tb_layer.paths = core.title_block_strokes(self.paper, self.tb_corner, self.tb_rows())
+            self.tb_layer.paths, self.tb_boxes = core.title_block(self.paper, self.tb_corner, self.tb_rows())
         return layers + [self.tb_layer]
 
     def tb_rows(self):
@@ -270,6 +271,7 @@ class Session:
             "layers": [{"name": l.name, "enabled": l.enabled, "pause": l.pause, "n": len(l.paths)} for l in self.layers]
                       + [{"name": self.tb_layer.name, "enabled": self.tb_corner != "off", "pause": self.tb_layer.pause,
                           "n": len(self.tb_layer.paths) if self.tb_corner != "off" else None}],   # Plot box = title block on/off
+            "tb_boxes": self.tb_boxes if self.tb_corner != "off" else [],
             "tb_corner": self.tb_corner, "hiding": self.hiding, "sorting": self.sorting,
             "sort_gain": [d * self.cur_tf()["scale"] for d in core.sort_gain(self.layers)],   # travel as in the file, sorted
             "pen_s": p.pen_seconds, "time_factor": self.settings.get("time_factor", {}).get(p.model),   # plot time estimate

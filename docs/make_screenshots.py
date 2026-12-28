@@ -19,11 +19,11 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     connected and homed: app-bar (status to Stop), open-svg, paper-same, placement (Position, scale, rotation unfolded),
     layers, sort-result (Sort paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     pause (the button while plotting), pause-dialog (before "!2 Detail red"), board-tools (corner button and
-    zoom), sheet-machine, machine-unknown (after Release motors), splitter, command-reference,
+    zoom), title-block, sheet-machine, machine-unknown (after Release motors), splitter, command-reference,
     reset-dialog. The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
     estimate-tooltip, path-number-tooltip, console-log (log and
-    input line after a stopped plot), title-block (zoomed in on the board). Take them again
+    input line after a stopped plot). Take them again
     with Shift-Cmd-4 on a Retina screen when these controls change.
 
 docs/manual-steps.png, manual-connect.png, manual-paper.png and manual-pen.png are made here too.
@@ -157,6 +157,14 @@ def ui_crops(page):
     shot("sheet-machine", page.locator("#fitseg"))
     sp = page.locator("#splitter").bounding_box()
     shot("splitter", clip={"x": sp["x"] + sp["width"] / 2 - 140, "y": sp["y"] - 24, "width": 280, "height": 64})
+    select(page, "#testFile", "A4-landscape-pen-height.svg")       # nothing in the corner of the title block
+    page.wait_for_function("() => S.svg_name === 'A4-landscape-pen-height.svg'")
+    page.evaluate("""() => { trace.length = 0; zoomIdx = 5; renderPreview(); const v = $('preview').viewBox.baseVal, [a, z] = [S.tb_boxes[0], S.tb_boxes.at(-1)];
+        panX += (a[1] + a[3] / 2) - (v.x + v.width / 2); panY += (a[2] + z[2] + z[4]) / 2 - (v.y + v.height / 2); renderPreview(); }""")
+    shot("title-block", clip=around([page.locator(".tbrow").first.bounding_box(), page.locator(".tbrow").last.bounding_box()]))
+    page.evaluate("() => { fitView(); renderPreview(); }")
+    select(page, "#testFile", "")
+    page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
     page.click("#refBtn")
     shot("command-reference", clip=dialog("#ref"))
     page.click("#refClose")

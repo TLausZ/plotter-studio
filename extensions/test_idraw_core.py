@@ -199,11 +199,19 @@ def test_text_and_title_block():
     assert abs(max(ys) - 20) < 1e-6 and abs(min(ys) - 18) < 1e-6      # baseline at y, cap height 2 mm
     assert core.text_strokes("\u2603", 0, 0, 1) == core.text_strokes("?", 0, 0, 1)   # unknown glyph -> ?
     rows = [("SHEET", "A4 297.0 x 210.0 mm"), ("FILE", "x" * 80)]
-    tb = core.title_block_strokes((297, 210), "br", rows)
+    tb, boxes = core.title_block((297, 210), "br", rows)
     xs = [x for p in tb for x, _ in p]; ys = [y for p in tb for _, y in p]
-    assert 297 - 78 - 1e-6 <= min(xs) and max(xs) <= 297 - 6 + 1e-6    # inside the block, right corner
-    assert 210 - 27 - 1e-6 <= min(ys) and max(ys) <= 210 - 6 + 1e-6
-    tl = core.title_block_strokes((297, 210), "tl", rows)
+    assert 6 - 1e-6 <= min(xs) and abs(max(xs) - 291) < 1e-6 and abs(max(ys) - 204) < 1e-6    # in the right corner
+    assert [b[0] for b in boxes] == ["SHEET", "FILE"] and abs(boxes[1][2] + boxes[1][4] - 204) < 1e-6
+    glyphs = lambda s: len(core.text_strokes(s, 0, 0, 1))
+    name = "Fineliner red white blue - 0.35 mm"
+    for paper in ((297, 210), (105, 74), (40, 200)):                    # nothing of a long value is cut, on narrow sheets it wraps
+        tb, boxes = core.title_block(paper, "br", [("PEN", name)])
+        assert len(tb) == 2 + glyphs("PEN") + glyphs(name), paper
+        xs = [x for p in tb for x, _ in p]
+        assert min(xs) >= 6 - 1e-6 and max(xs) <= paper[0] - 6 + 1e-6, (paper, min(xs), max(xs))
+    assert boxes[0][4] > 4.3 and core.title_block((297, 210), "br", [("PEN", "a - 1 mm")])[1][0][3] < 40   # wrapped; narrow for a short text
+    tl = core.title_block((297, 210), "tl", rows)[0]
     assert min(x for p in tl for x, _ in p) >= 6 - 1e-6 and min(y for p in tl for _, y in p) >= 6 - 1e-6
 
 

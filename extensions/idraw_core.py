@@ -454,25 +454,43 @@ def text_strokes(text, x, y, height):
     return out
 
 
-TB_W, TB_H, TB_MARGIN = 72.0, 21.0, 6.0
+TB_LABEL, TB_LINE, TB_MARGIN = 13.0, 4.2, 6.0   # label column, line height, distance to the sheet's edge
 
 
-def title_block_strokes(paper, corner, rows):
-    """The drawing's title block as polylines in document mm: frame, divider, one (label, value)
-    row per entry. corner: tl, tr, br, bl. Values longer than the cell are cut."""
+def _wrap(text, width, height):
+    """Lines of text no wider than width mm, broken after a space, - or _ where there is one."""
+    lines = []
+    while text_width(text, height) > width and len(text) > 1:
+        n = 1
+        while n < len(text) and text_width(text[:n + 1], height) <= width:
+            n += 1
+        cut = max(text.rfind(ch, 0, n) for ch in " -_") + 1
+        n = cut if cut > n // 2 else n
+        lines.append(text[:n].rstrip())
+        text = text[n:].lstrip()
+    return lines + [text]
+
+
+def title_block(paper, corner, rows):
+    """The drawing's title block: (strokes, boxes). Strokes are polylines in document mm: frame, divider, one
+    (label, value) row per entry; boxes are [label, x, y, width, height] of the rows. corner: tl, tr, br, bl.
+    As wide as the longest value; a value that does not fit on the sheet goes on in another line."""
     pw, ph = paper
-    x = pw - TB_W - TB_MARGIN if corner[1] == "r" else TB_MARGIN
-    y = ph - TB_H - TB_MARGIN if corner[0] == "b" else TB_MARGIN
-    col, rh = 13.0, TB_H / len(rows)
-    out = [[(x, y), (x + TB_W, y), (x + TB_W, y + TB_H), (x, y + TB_H), (x, y)],
-           [(x + col, y), (x + col, y + TB_H)]]
-    for i, (label, value) in enumerate(rows):
-        base = y + (i + 0.78) * rh
-        out += text_strokes(label, x + 1.5, base, 1.6)
-        while value and text_width(value, 2.2) > TB_W - col - 3:
-            value = value[:-1]
-        out += text_strokes(value, x + col + 1.5, base, 2.2)
-    return out
+    room = max(pw - 2 * TB_MARGIN - TB_LABEL - 3, 10)
+    rows = [(label, _wrap(value, room, 2.2)) for label, value in rows]
+    w = TB_LABEL + 3 + max(text_width(ln, 2.2) for _, lines in rows for ln in lines)
+    h = TB_LINE * sum(len(lines) for _, lines in rows)
+    x = pw - w - TB_MARGIN if corner[1] == "r" else TB_MARGIN
+    y = ph - h - TB_MARGIN if corner[0] == "b" else TB_MARGIN
+    out = [[(x, y), (x + w, y), (x + w, y + h), (x, y + h), (x, y)], [(x + TB_LABEL, y), (x + TB_LABEL, y + h)]]
+    boxes = []
+    for label, lines in rows:
+        boxes.append([label, x, y, w, TB_LINE * len(lines)])
+        out += text_strokes(label, x + 1.5, y + 0.78 * TB_LINE, 1.6)
+        for ln in lines:
+            out += text_strokes(ln, x + TB_LABEL + 1.5, y + 0.78 * TB_LINE, 2.2)
+            y += TB_LINE
+    return out, boxes
 
 
 PLACEMENTS = ("1:1", "center", "fit")

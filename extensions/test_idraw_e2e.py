@@ -248,6 +248,26 @@ def check_title_block_corner(page):
     expect(box).to_be_checked()
 
 
+def check_title_block_links(page):
+    """A click on a row of the title block opens the control its text comes from; the block grows with a long name."""
+    page.evaluate("() => { cmd('set_title_block', {corner: 'br'}); fitView(); renderPreview(); }")
+    page.wait_for_function("() => S.tb_boxes.length === 5")
+    for row, step, field in (("SHEET", 1, "fmt"), ("PEN", 2, "line_width"), ("FEED", 2, "feed_draw"), ("SCALE", 3, "plS")):
+        page.click(".tbrow[data-row=%s]" % row)
+        expect(page.locator("#steps li").nth(step)).to_have_class(re.compile("active"))
+        expect(page.locator("#" + field)).to_be_focused()
+    with page.expect_file_chooser():
+        page.click(".tbrow[data-row=FILE]")
+    old, width = page.evaluate("() => S.profile_name"), page.evaluate("() => S.tb_boxes[0][3]")
+    name = "Fineliner with a very long name for the title block"
+    page.evaluate("n => cmd('save_profile', {name: n})", name)
+    page.wait_for_function("w => S.tb_boxes[0][3] > w + 10", arg=width)
+    page.evaluate("n => cmd('load_profile', {name: n})", old)
+    page.wait_for_function("n => S.profile_name === n", arg=old)
+    page.click("#adj summary")
+    wait_idle(page)
+
+
 def check_title_block_switches(page):
     """Corner button and the title block's Plot box used in turn: on again goes where the button would go next,
     so the title block never jumps (it went to bottom right after the box had turned it off in another corner)."""
@@ -1016,7 +1036,7 @@ def check_drag_drawing(page):
 
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step,
-          check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
+          check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]

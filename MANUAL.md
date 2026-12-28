@@ -236,9 +236,9 @@ Sheet fits the sheet into the view, Machine shows the whole travel range. That r
 
 Plotted paths turn dark, travel moves are dotted. Moves made by hand (jog, console) leave a dashed trace; a plot clears it.
 
-The title block (sheet, scale, pen, feed, file) is plotted in single-stroke text as the last layer, "Title block". The corner button on the board moves it through the four corners and off. It can also be unticked in the layer list.
+The title block (sheet, scale, pen, feed, file) is plotted in single-stroke text as the last layer, "Title block". It fills itself from the settings and is as wide as its longest text; a text too long for the sheet goes on in another line. Click a row on the board to change it: SHEET opens the paper format, SCALE the scale, PEN the pen width and the profile, FEED the feed rates, FILE the file dialog. The corner button on the board moves it through the four corners and off. It can also be unticked in the layer list.
 
-<img src="docs/ui/title-block.png" alt="Title block: sheet A4 297.0 x 210.0 mm, scale 1:1, pen draw 0.3 mm, feed 2000 / 8000 mm/min, file A4-landscape-pen-height.svg" width="508">
+<img src="docs/ui/title-block.png" alt="Title block: sheet A4 297.0 x 210.0 mm, scale 1:1, pen Default - 0.3 mm, feed 2000 / 8000 mm/min, file A4-landscape-pen-height.svg" width="509">
 
 The line between board and log can be dragged to change their size; double-click resets it.
 
