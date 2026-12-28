@@ -285,6 +285,8 @@ def test_raw_tracking():
     assert t.lines[-2:] == ["G90", "G1 X-25.000 Y-11.000 F8000"], t.lines[-2:]
     p.raw("G1 Z5"); assert p.z_up is False
     p.raw("Z0.5"); assert p.z_up is True
+    p.pen_up(); assert t.lines[-1] == "Z0.5"                # is there already
+    p.raw("Z1"); p.pen_up(); assert t.lines[-1] == "G1 Z0.50 F5000"      # up, but not where it belongs
     p.raw("G92 X0 Y0")
     assert (p.x, p.y) == (0, 0) and p.machine_origin == (-11, -25)
     p.raw("$1=254"); assert p.motors_free and not p.bounds_known
@@ -459,7 +461,7 @@ def test_pause():
         t0 = time.time()
         while p._worker.is_alive():
             assert time.time() - t0 < 10, "hangs"
-            if p.status == "paused" and not p._resume.is_set() and then != "stop in between":
+            if p.status == "paused" and then != "stop in between":
                 waits += 1
                 assert p.z_up and not p.pausing
                 p.stop() if then == "stop" else p.resume()

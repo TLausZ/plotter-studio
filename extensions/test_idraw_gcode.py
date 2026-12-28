@@ -13,6 +13,7 @@ import os
 import random
 import re
 import tempfile
+import threading
 import time
 
 import idraw_core as core
@@ -338,6 +339,57 @@ def test_disconnect_during_plot():
         assert p.status == "disconnected" and not p.connected and board.closed, (paused, p.status)
         assert not [d for k, d in ev if k == "error"], (paused, ev[-3:])
         assert board.z == p.profile["pen_up"], (paused, board.lines[-3:])
+
+
+def test_pen_in_a_pause():
+    """While the plot waits for the next pen, its heights can be set. However quickly Continue follows, the pen is at the
+    upper height of the new pen before anything moves, and every path is drawn. Stop does not wait for the rest of it."""
+    up, down, profile = ("pen_up", {}), ("pen_down", {}), ("load_profile", {"name": "Brush"})
+    for name, acts, height in (
+            ("nothing", [], 0.5), ("lowered", [down], 0.5), ("another profile", [profile], 2), ("lowered, then the profile", [down, profile], 2),
+            ("profile, down, up", [profile, down, up], 2), ("typed", [("set_profile", {"pen_up": "1,5"})], 1.5),
+            ("nudged", [down, ("nudge_z", {"delta": 0.5}), ("pen_toggle", {}), ("nudge_z", {"delta": -0.25})], 0.25)):
+        for end in ("resume", "stop"):
+            s = idraw_server.Session(os.path.join(HERE, "idraw_demo.svg"), sim=True)
+            s.profiles["Brush"] = dict(core.DEFAULT_PROFILE, pen_up=2, pen_down=6)
+            s.command({"cmd": "set_title_block", "corner": "off"})
+            p, m, lines, threads, t0 = s.plotter, Machine("drawcore", 2.75), [], set(), time.time()
+            send = m.send
+
+            def slowly(line, seconds=0.0, timeout=None):
+                lines.append(line)
+                threads.add(threading.current_thread())
+                time.sleep(0.005 if " Z" in line else 0)    # Continue is there before the pen is
+                return send(line)
+            m.send = slowly
+            p.model = "iDraw A1"
+            p.connect(m)
+            p.home()
+            threads.clear()
+            assert s.command({"cmd": "plot"}) == {"ok": True}
+            while p.status != "paused":
+                assert time.time() - t0 < 10, name
+                time.sleep(0.001)
+            before = len(lines)
+            for cmd, args in acts:
+                assert s.command(dict(args, cmd=cmd)) == {"ok": True}, (name, cmd)
+            assert "Busy" in s.command({"cmd": "jog", "dx": 1})["error"]
+            s.command({"cmd": end})
+            p._worker.join(10)                          # not finish(): the events are for the session
+            assert not p._worker.is_alive(), (name, end)
+            assert threads == {p._worker}, (name, "two threads talk to the board at the same time")
+            after = lines[before:]
+            pen = [l for l in after[:next((i for i, l in enumerate(after) if " X" in l), None)] if " Z" in l]
+            assert (pen[-1:] or ["G1 Z0.50 F5000"])[0].startswith("G1 Z%.2f " % p.profile["pen_up"]), (name, end, pen)
+            assert p.z_up and m.down is False and p.status == "ready", (name, end)
+            if end == "resume":
+                assert p.profile["pen_up"] == height, (name, p.profile)
+                n = len(p.strokes_from_layers(s.placed())[0])
+                while s.progress["i"] < n:
+                    assert time.time() - t0 < 20, (name, s.progress)
+                    time.sleep(0.001)
+                assert len([d for d in m.drawn if len(d) > 1]) == n, name
+                assert p.profile["pen_down"] == (5.5 if name == "nudged" else 6 if profile in acts else 5), (name, p.profile)
 
 
 def test_random_stops():

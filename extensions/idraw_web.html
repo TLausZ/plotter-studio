@@ -204,11 +204,12 @@ dialog.dialog{border:0;border-top:4px solid var(--md-primary);max-height:80vh;ov
 /* dialog */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.32);display:none;align-items:center;justify-content:center;z-index:10}
 .scrim.show{display:flex}
-.dialog{border-top:4px solid var(--md-amber);background:var(--md-surface-container-high);color:var(--md-on-surface);padding:24px;min-width:280px;max-width:560px;border-radius:28px;box-shadow:var(--e3)}
+.dialog{border-top:4px solid var(--md-amber);background:var(--md-surface-container-high);color:var(--md-on-surface);padding:24px;min-width:280px;max-width:560px;border-radius:28px;box-shadow:var(--e3);outline:0}
 .dialog h3{font:400 24px/32px var(--f);margin:0 0 16px}
 .dialog p{color:var(--md-on-surface-variant);margin:0 0 24px}
+.dialog .tf label{background:var(--md-surface-container-high)} #pausePen{margin-bottom:24px} #pausePen .row>.btn{margin-top:8px}   /* level with the heights, whose labels stand 8 px above */
 .dialog .actions{display:flex;justify-content:flex-end;gap:8px}
-dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:center;gap:24px} dialog.busy[open]{display:flex} dialog.busy p{margin:0;font-family:var(--f-mono)} dialog.busy h3{margin-bottom:4px} dialog.busy>div{flex:1} #busyBar{margin:12px 0 0} #busyBar[hidden]{display:none}
+dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24px} dialog.busy[open]{display:flex} dialog.busy p{margin:0;font-family:var(--f-mono)} dialog.busy h3{margin-bottom:4px} dialog.busy>div{flex:1} #busyBar{margin:12px 0 0} #busyBar[hidden]{display:none}
 .spinner{width:64px;height:64px;flex:0 0 64px;color:var(--md-primary)}
 
 @media (max-width: 900px){
@@ -291,9 +292,10 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
   </section>
 </main>
 <div class="scrim" id="overlay">
-  <div class="dialog" role="dialog" aria-modal="true">
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pauseName" tabindex="-1">
     <h3 id="pauseName"></h3>
-    <p>Change the pen, then continue. Stop ends the plot; the pen stays up.</p>
+    <p>Change the pen, then choose its profile or set its heights here. Continue and Stop raise the pen first.</p>
+    <div id="pausePen"></div>
     <div class="actions"><button class="btn text" id="pauseStop">Stop</button><button class="btn filled" id="pauseGo">Continue</button></div>
   </div>
 </div>
@@ -457,10 +459,23 @@ function renderAll() {
   renderSteps(); if (!penStepStays) renderPanel(); renderReadout(); renderPreview();
   renderPause();
 }
-// from the state, so every open page shows and closes it, also after a reload
+// from the state, so every open page shows and closes it, also after a reload; with the controls of step 3 for the next pen
 function renderPause() {
+  const on = S.state.status === 'paused', box = $('pausePen');
   $('pauseName').textContent = S.pause_layer ? 'Pause before layer ' + S.pause_layer : 'Plot paused';
-  $('overlay').classList.toggle('show', S.state.status === 'paused');
+  $('overlay').classList.toggle('show', on);
+  if (!on) return box.replaceChildren();
+  if (!box.firstChild) {   // once per pause, a field in use stays as typed
+    box.innerHTML = `<div class="row">${sel('pauseProf', 'Profile', Object.keys(S.profiles), S.profile_name)}</div>
+      <div class="row">${penStep('pen_up', 'Up', 'pauseUp')}${penStep('pen_down', 'Down', 'pauseDown')}<button class="btn outlined" data-cmd="pen_up">Up</button><button class="btn outlined" data-cmd="pen_down">Down</button></div>`;
+    wirePanel.wireCmds(box);
+    $('pauseProf').onchange = e => { e.target.blur(); cmd('load_profile', {name: e.target.value}); };   // no focus left: Space moves the pen
+    $('pauseUp').onchange = e => setProfile('pen_up', e.target);
+    $('pauseDown').onchange = e => setProfile('pen_down', e.target);
+    // Space moves the pen and presses no button behind the window, Tab goes on in it; text that is being typed stays where it is
+    if (document.activeElement.tagName !== 'INPUT') $('overlay').firstElementChild.focus();
+  }
+  $('pauseProf').value = S.profile_name; syncPenFields();
 }
 function renderSteps() {
   const st = S.state;
@@ -505,7 +520,7 @@ const sel = (id, label, options, current, cls = 'grow', attrs = '') =>
   `<div class="tf ${cls}"><label for="${id}">${label}</label><select id="${id}" ${attrs}>${options.map(o => o.group
     ? `<optgroup label="${o.group}">${o.options.map(x => opt(x, current)).join('')}</optgroup>` : opt(o, current)).join('')}</select></div>`;
 // pen height: − value + as one control, half a millimetre per click
-const penStep = (k, label) => `<div class="stepper"><button class="btn" data-nz="${k},-0.5" title="0.5 mm less" aria-label="${label} 0.5 mm less">${icon('minus')}</button>${tf(k, label, S.state.profile[k], {suffix: 'mm'})}<button class="btn" data-nz="${k},0.5" title="0.5 mm more" aria-label="${label} 0.5 mm more">${icon('plus')}</button></div>`;
+const penStep = (k, label, id = k) => `<div class="stepper"><button class="btn" data-nz="${k},-0.5" title="0.5 mm less" aria-label="${label} 0.5 mm less">${icon('minus')}</button>${tf(id, label, S.state.profile[k], {suffix: 'mm'})}<button class="btn" data-nz="${k},0.5" title="0.5 mm more" aria-label="${label} 0.5 mm more">${icon('plus')}</button></div>`;
 function jogHtml(extra = '') {
   const sizes = JOG[u()].map((v, i) => `<button class="btn ${i === jogIdx ? 'on' : ''}" data-jog="${i}" aria-label="Step ${v} ${u()}">${v}</button>`).join('');
   return `<div class="jog">
@@ -686,7 +701,11 @@ function nearestStroke(x, y, tol) {
   return best;
 }
 function renderProgress() { if (step !== 3) return; if (!$('pbar')) return renderPanel(); const p = S.progress; $('pbar').style.width = (p.total ? 100 * p.done / p.total : 0) + '%'; $('ptxt').textContent = progressText(); }
-function syncPenFields() { const pr = S.state.profile; ['pen_up', 'pen_down'].forEach(k => { const e = $(k); if (e && document.activeElement !== e) e.value = pr[k]; }); }
+function syncPenFields() {   // in step 3 and in the pause window
+  for (const [id, k] of [['pen_up', 'pen_up'], ['pen_down', 'pen_down'], ['pauseUp', 'pen_up'], ['pauseDown', 'pen_down']]) {
+    const e = $(id); if (e && document.activeElement !== e) e.value = S.state.profile[k];
+  }
+}
 
 function wirePanel() {
   const P = $('panel');
@@ -698,11 +717,11 @@ function wirePanel() {
       cmd(b.dataset.cmd, args);
     });
     root.querySelectorAll('[data-move]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.move.split(',').map(Number); jog(x, y); });
+    root.querySelectorAll('[data-nz]').forEach(b => b.onclick = () => { const [k, d] = b.dataset.nz.split(','); const v = Math.max(0, +(S.state.profile[k] + +d).toFixed(2)); cmd('set_profile', {[k]: v}); });
     root.querySelectorAll('[data-jog]').forEach(b => b.onclick = () => { jogIdx = +b.dataset.jog; renderPanel(); });
   };
   wireCmds(P);
   wirePanel.wireCmds = wireCmds;                             // before renderPosBox, which uses it
-  P.querySelectorAll('[data-nz]').forEach(b => b.onclick = () => { const [k, d] = b.dataset.nz.split(','); const v = Math.max(0, +(S.state.profile[k] + +d).toFixed(2)); cmd('set_profile', {[k]: v}); });
   P.querySelectorAll('[data-pl]').forEach(b => b.onclick = () => cmd('set_placement', {mode: b.dataset.pl}));
   P.querySelectorAll('[data-al]').forEach(b => b.onclick = () => { const [h, v] = b.dataset.al.split(','); cmd('align', {h: h || null, v: v || null, margin: alignRef === 'margin' ? alignMargin : 0}); });
   P.querySelectorAll('[data-ref]').forEach(b => b.onclick = () => { alignRef = b.dataset.ref; renderPanel(); });
@@ -1001,8 +1020,8 @@ const selW = () => Math.max(px(4), 2 * (S.state.profile.line_width || 0.3));   /
 // ---------------------------------------------------------------- global controls
 $('unit').onchange = e => { e.target.blur(); cmd('set_unit', {unit: e.target.value}); };   // no focus left: the arrow keys move the carriage
 $('stop').onclick = () => cmd('stop');
-$('pauseGo').onclick = () => { $('overlay').classList.remove('show'); cmd('resume'); };
-$('pauseStop').onclick = () => { $('overlay').classList.remove('show'); cmd('stop'); };
+$('pauseGo').onclick = () => cmd('resume');   // the state that follows closes the window
+$('pauseStop').onclick = () => cmd('stop');
 // 0,5 is 0.5, in every number field and before its own handler reads it
 document.addEventListener('change', e => { if (e.target.matches('#panel input.mono, #overlay input.mono')) e.target.value = e.target.value.replace(',', '.'); }, true);
 // a clicked button gives the focus back, else the next key (arrows, space) puts the focus ring on it; Tab still shows the ring
@@ -1010,7 +1029,12 @@ document.addEventListener('click', e => { if (e.detail) e.target.closest?.('butt
 document.addEventListener('keydown', e => {
   const t = e.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
   const k = e.key;
-  if (k === 'Escape') { cmd('stop'); return; }
+  if (k === 'Escape') {
+    const err = $('errPop').matches(':popover-open');
+    if (S?.state.status !== 'paused' || !err && !document.querySelector('dialog[open]')) cmd('stop');
+    else if (err) $('errPop').hidePopover();   // nothing moves in a pause: Esc closes what is open and does not end the plot
+    return;
+  }
   if (!S || document.querySelector('dialog[open]')) return;   // nothing moves behind a dialog. Without a connection the server refuses, and cmd() says so
   if (k === ' ' && (t === 'BUTTON' || t === 'SUMMARY')) return;   // reached with Tab: Space presses it, as Enter does
   if (e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { cmd('nudge_z', {delta: k === 'ArrowUp' ? -0.5 : 0.5}); e.preventDefault(); return; }

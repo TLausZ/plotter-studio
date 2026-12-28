@@ -27,7 +27,7 @@ Coordinates and units:
 
 Threading: every command that talks to the transport runs in a worker thread
 (Plotter.start). The UI must not call Plotter methods on the GUI thread, because
-send() blocks. Exceptions: stop(), pause(), resume(), connect(), disconnect().
+send() blocks. Exceptions: stop(), pause(), resume(), aside(), connect(), disconnect().
 
 Open points on the hardware (not tested yet, see README "Status"):
 - Homing sequence and the sign of the axis mapping.
@@ -935,6 +935,7 @@ class Plotter:
         self.x = 0.0
         self.y = 0.0
         self.z_up = None            # None = unknown (after connecting)
+        self.z = None               # the height sent last, None = unknown
         self.homed = False
         self.origin_set = False
         self.bounds_known = False   # False after aligning by hand
@@ -944,7 +945,7 @@ class Plotter:
         self.status = "disconnected"  # disconnected, ready, moving, plotting, paused, error
         self.profile = dict(DEFAULT_PROFILE)
         self._stop = threading.Event()
-        self._resume = threading.Event()
+        self._waiting = queue.SimpleQueue()     # what a waiting plot does: pen commands, see aside(); None = goes on
         self._pause = threading.Event()     # pause asked for, taken after the current path
         self._worker = None
 
@@ -995,7 +996,7 @@ class Plotter:
         if transport:
             transport.close()
         self.homed = self.origin_set = False
-        self.z_up = None
+        self.z_up = self.z = None
         self._set_status("disconnected")
 
     # --- low level: the only places that produce G-code
@@ -1034,13 +1035,15 @@ class Plotter:
         self.emit("state", None)
 
     def _z(self, z_mm):
+        self.z = None               # until the board has taken it
         if self.dialect == "ebb":
             pct = min(100.0, max(0.0, z_mm))
             val = round(EBB_SERVO_MIN + (EBB_SERVO_MAX - EBB_SERVO_MIN) * pct / 100)
             self._send("SC,5,%d" % val)         # the "pen down" servo position is reused for every height
             self._send("SP,0", seconds=PEN_SECONDS["ebb"])
-            return
-        self._send("G1 Z%.2f F%d" % (z_mm, Z_RATE), seconds=Z_SECONDS)
+        else:
+            self._send("G1 Z%.2f F%d" % (z_mm, Z_RATE), seconds=Z_SECONDS)
+        self.z = z_mm
 
     # --- commands (blocking; call from the UI through start() on the worker thread)
     def home(self):
@@ -1073,7 +1076,7 @@ class Plotter:
         self._set_status("ready")
 
     def pen_up(self):
-        if self.z_up is True:
+        if self.z_up and self.z == self.profile["pen_up"]:      # up, and not at the height of another pen
             return
         self._z(self.profile["pen_up"])
         self.z_up = True
@@ -1163,6 +1166,7 @@ class Plotter:
                     self.y = -words["X"]
             if "Z" in words:
                 self.z_up = words["Z"] < (self.profile["pen_up"] + self.profile["pen_down"]) / 2
+                self.z = None if self._rel else words["Z"]
         self.emit("state", None)
 
     def goto(self, x, y):
@@ -1236,7 +1240,7 @@ class Plotter:
                 if not self.transport:
                     return              # disconnect() during the command
                 self.emit("error", str(err))
-                if not isinstance(err, LinkLost) and self.status == "plotting" and not self.z_up:
+                if not isinstance(err, LinkLost) and self.status in ("plotting", "paused") and not self.z_up:
                     try:
                         self.pen_up()   # do not leave the pen on the paper
                     except Exception as err2:
@@ -1252,7 +1256,7 @@ class Plotter:
     def stop(self):
         """Takes effect after the current G-code line (no feed hold, see module docstring)."""
         self._stop.set()
-        self._resume.set()
+        self._waiting.put(None)
 
     def pause(self):
         """The plot waits after the current path with the pen up, until resume() or stop()."""
@@ -1265,7 +1269,12 @@ class Plotter:
         return self._pause.is_set() and self.status == "plotting"
 
     def resume(self):
-        self._resume.set()
+        self._waiting.put(None)
+
+    def aside(self, target, *args):
+        """Run a pen command while the plot waits, on its thread and in turn with resume(): the plot goes on after it, and
+        lifts the pen first."""
+        self._waiting.put(lambda: target(*args))
 
     @property
     def busy(self):
@@ -1307,13 +1316,16 @@ class Plotter:
             layer_pause = layer_idx in layer_pauses and layer_idx not in seen_layers
             if layer_pause or self._pause.is_set():
                 self.pen_up()
-                self._resume.clear()
+                self._waiting = queue.SimpleQueue()     # without what came too early
                 self._pause.clear()     # asked for right before a layer pause: one pause is enough
                 self.emit("pause", layer_pauses[layer_idx] if layer_pause else None)
                 self._set_status("paused")
                 tp = time.time()
-                if not self._stop.is_set():     # a stop before the clear() above would never wake the wait
-                    self._resume.wait()
+                while not self._stop.is_set():  # also a stop that came before the queue was new
+                    todo = self._waiting.get()
+                    if todo is None:
+                        break
+                    todo()
                 paused += time.time() - tp
                 if self._stop.is_set():
                     break

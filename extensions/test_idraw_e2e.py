@@ -808,6 +808,81 @@ def check_pause_button(page):
     page.wait_for_function("() => S.layers[1].pause")
 
 
+def check_pen_in_a_pause(page):
+    """The window of a pause sets the next pen: profile, heights (steps, typed, by key), Up and Down. The page follows, also
+    after a reload, a wrong number is refused as in step 3, and Continue raises the pen to its height before the carriage moves.
+    No key ends the plot by accident: Space presses no button behind the window, Esc closes an error or a dialog first."""
+    window, pen, old = page.locator("#overlay"), page.locator("#penlbl"), page.evaluate("() => S.profile_name")
+    plotter, lines = idraw_server.Handler.session.plotter, []
+    send = plotter.transport.send
+    plotter.transport.send = lambda line, *a, **k: (lines.append(line), send(line, *a, **k))[1]
+
+    def sent_last(line):
+        t0 = time.time()
+        while lines[-1:] != [line]:
+            assert time.time() - t0 < 5, (line, lines[-3:])
+            time.sleep(0.01)
+    page.evaluate("""async old => { await cmd('set_profile', {pen_up: 2, pen_down: 6}); await cmd('save_profile', {name: 'Brush'});
+        await cmd('load_profile', {name: old}); }""", old)
+    wait_idle(page)
+    tab(page, 3)
+    click_cmd(page, "button[data-cmd=plot]")
+    page.locator("#stop").focus()                               # reached with Tab while the plot runs
+    expect(window).to_have_class(re.compile("show"), timeout=60000)
+    for label in ("pen down", "pen up"):
+        page.keyboard.press("Space")
+        expect(pen).to_have_text(label)
+    page.keyboard.press("Tab")
+    assert page.evaluate("() => document.activeElement.id") == "pauseProf"
+    tops = page.evaluate("() => ['#pauseUp', '#pauseDown', '#pausePen [data-cmd=pen_up]', '#pausePen [data-cmd=pen_down]'].map(q => { const r = document.querySelector(q).getBoundingClientRect(); return r.top + r.height / 2; })")
+    assert max(tops) - min(tops) < 1, tops
+    select_cmd(page, "#pauseProf", "Brush")                     # the pen is up and goes to the height of the new one
+    expect(page.locator("#pauseUp")).to_have_value("2")
+    expect(page.locator("#pauseDown")).to_have_value("6")
+    sent_last("G1 Z2.00 F5000")
+    page.click("#pausePen [data-cmd=pen_down]")
+    expect(pen).to_have_text("pen down")
+    page.click("#pausePen [data-nz='pen_down,-0.5']")           # it follows every change
+    expect(page.locator("#pauseDown")).to_have_value("5.5")
+    page.fill("#pauseDown", "5,2")
+    page.press("#pauseDown", "Enter")
+    page.wait_for_function("() => S.state.profile.pen_down === 5.2")
+    expect(page.locator("#pauseDown")).to_have_value("5.2")
+    page.fill("#pauseDown", "deep")
+    page.press("#pauseDown", "Enter")
+    expect(page.locator("#errPop")).to_contain_text('not "deep"')
+    expect(page.locator("#pauseDown")).to_have_value("5.2")
+    page.locator("#pauseDown").blur()
+    page.keyboard.press("Escape")
+    expect(page.locator("#errPop")).to_be_hidden()
+    page.evaluate("() => $('resetDlg').showModal()")            # open since before the pause
+    page.keyboard.press("Escape")
+    expect(page.locator("#resetDlg")).to_be_hidden()
+    page.keyboard.press("Shift+ArrowDown")
+    expect(page.locator("#pauseDown")).to_have_value("5.7")
+    sent_last("G1 Z5.70 F5000")
+    assert plotter.status == "paused"
+    page.keyboard.press("Space")
+    expect(pen).to_have_text("pen up")
+    page.keyboard.press("Space")
+    expect(pen).to_have_text("pen down")
+    page.reload()
+    expect(window).to_have_class(re.compile("show"))
+    assert [page.input_value(f) for f in ("#pauseProf", "#pauseUp", "#pauseDown")] == ["Brush", "2", "5.7"]
+    del lines[:]
+    page.click("#pauseGo")
+    expect(window).not_to_have_class(re.compile("show"))
+    expect(page.locator("#pausePen *")).to_have_count(0)
+    page.wait_for_function("() => S.state.status === 'plotting'")
+    page.keyboard.press("Escape")
+    expect(page.locator("#status")).to_have_text("ready", timeout=15000)
+    wait_idle(page)
+    assert lines[0] == "G1 Z2.00 F5000" and lines[1].startswith("G1 X"), lines[:3]
+    del plotter.transport.send
+    page.evaluate("n => cmd('load_profile', {name: n}).then(() => cmd('delete_profile', {name: 'Brush'}))", old)
+    page.wait_for_function("() => !('Brush' in S.profiles)")
+
+
 def check_locked_while_plotting(page):
     """What changes the drawing is disabled while a plot runs or waits, in every step, and free afterwards."""
     tab(page, 3)
@@ -1599,7 +1674,7 @@ def check_names_are_text(page):
 CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_damaged_settings, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
-          check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
+          check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
 

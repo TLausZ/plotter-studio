@@ -29,7 +29,8 @@ open_svg(name, data: the file in base64; replaces the document, a file that cann
     optional "end" (stroke index to stop before; start + 1 plots only that path, without layer pauses).
     set_joining(on): paths of a layer that follow each other with a gap up to the pen width become one.
     set_sorting(on): paths within each layer in the order with less pen-up travel, or as in the document.
-    Commands that change the drawing are refused while a plot runs or is paused (PLOT_LOCKED).
+    Commands that change the drawing are refused while a plot runs or is paused (PLOT_LOCKED), and all that move the machine;
+    while it is paused pen_up, pen_down, pen_toggle and nudge_z work, to set the heights of the next pen.
     set_hiding(on): hidden-line removal, lines behind filled shapes are dropped on load.
     Free placement (switches the placement to "custom"): set_transform(x, y: top-left of the drawing
     in mm; scale: factor, kept about the drawing's centre; rot: angle in degrees, rounded to 15),
@@ -392,12 +393,25 @@ class Session:
 
     # --- commands
     def run(self, fn, *args):
-        if not self.plotter.connected:
+        p = self.plotter
+        if not p.connected:
             return {"error": "Not connected."}
-        if self.plotter.busy:
+        if p.status == "paused" and fn in (p.pen_up, p.pen_down, p.pen_toggle, p.nudge_z):      # the next pen is set
+            p.aside(fn, *args)
+            return {"ok": True}
+        if p.busy:
             return {"error": "Busy: wait for the current operation or press Stop."}
-        self.plotter.start(fn, *args)
+        p.start(fn, *args)
         return {"ok": True}
+
+    def pen_follows(self, old):
+        """After a change of the profile: a pen that stands at a height which is another one now goes there at once. While
+        a plot runs it is refused, the plot takes the new heights with the next move of the pen."""
+        p = self.plotter
+        key = "pen_up" if p.z_up else "pen_down"
+        if p.z_up is not None and p.profile[key] != old[key]:
+            self.run(getattr(p, key))
+        p.emit("state", None)
 
     def command(self, a):
         cmd = a.get("cmd")
@@ -506,12 +520,10 @@ class Session:
                         return {"error": "%s has to be a number%s, not \"%s\"." % (label, "" if height else " above 0", a[k])}
                     if k.startswith("feed_"):
                         new[k] = max(1, int(new[k]))
-            new = {k: v for k, v in new.items() if v != p.profile[k]}
+            old = dict(p.profile)
+            new = {k: v for k, v in new.items() if v != old[k]}
             p.profile.update(new)
-            key = "pen_up" if p.z_up else "pen_down"
-            if key in a and p.connected and not p.busy and p.z_up is not None:
-                p.start(p.pen_up if p.z_up else p.pen_down) if key == "pen_down" else p.start(p.pen_up)
-            p.emit("state", None)
+            self.pen_follows(old)
             if not self.plotting and (self.joining and "line_width" in new or
                                       self.tb_corner != "off" and new.keys() & {"line_width", "feed_draw", "feed_travel"}):
                 self.broadcast("snapshot", self.snapshot())     # other paths are joined, other text in the title block
@@ -521,8 +533,8 @@ class Session:
             if name not in self.profiles:
                 return {"error": "Unknown profile."}
             self.profile_name = name
-            p.profile = dict(self.profiles[name])
-            p.emit("state", None)
+            old, p.profile = p.profile, dict(self.profiles[name])
+            self.pen_follows(old)
             return {"ok": True}
         if cmd == "delete_profile":
             name = a.get("name")
@@ -531,8 +543,8 @@ class Session:
             del self.profiles[name]
             if name == self.profile_name:
                 self.profile_name = "Default"
-                p.profile = dict(self.profiles.setdefault("Default", dict(core.DEFAULT_PROFILE)))
-                p.emit("state", None)
+                old, p.profile = p.profile, dict(self.profiles.setdefault("Default", dict(core.DEFAULT_PROFILE)))
+                self.pen_follows(old)
             self.save()
             self.say("Profile \"%s\" deleted." % name)
             return {"ok": True}

@@ -245,26 +245,6 @@ def test_model_changed_while_connected():
     assert not foreign, "a DrawCore board gets " + " ".join(foreign)
 
 
-def test_pen_heights_in_a_pause():
-    """The next pen is longer or shorter: while the plot waits for it, the pen can be lowered, set and raised.
-    Then the plot goes on to its end."""
-    s = idraw_server.Session(DEMO, sim=True)
-    p, ok = s.plotter, {"ok": True}
-    s.command({"cmd": "set_title_block", "corner": "off"})
-    given(s.command({"cmd": "connect", "port": "Simulation"}) == ok and s.command({"cmd": "home"}) == ok, "connect and home")
-    given(soon(lambda: not p.busy) and s.command({"cmd": "plot"}) == ok, "plot")
-    given(soon(lambda: p.status == "paused", 20), "no pause before layer !2")
-    try:
-        for cmd, up in (("pen_down", False), ("nudge_z", False), ("pen_up", True)):
-            answer = s.command({"cmd": cmd, "delta": 0.5})
-            assert answer == ok and soon(lambda: p.z_up is up), "%s: %s" % (cmd, answer.get("error"))
-        assert p.profile["pen_down"] == 5.5 and p.status == "paused", (p.profile, p.status)
-        s.command({"cmd": "resume"})
-        assert soon(lambda: not p.busy, 20) and s.progress["i"] == 8, "the plot does not go on: %s" % s.progress
-    finally:
-        p.stop()
-
-
 def test_what_is_left_out():
     """Text and images cannot be plotted. The page can tell: a snapshot of a drawing with them differs from
     one without."""
