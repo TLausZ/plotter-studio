@@ -160,6 +160,46 @@ def other_websites():
     httpd.shutdown()
 
 
+def bad_numbers():
+    """A value that makes no sense is refused with a message and the old one stays; 0,5 is 0.5. Every command gets an answer."""
+    s = idraw_server.Session(sim=True)
+    p, before = s.plotter, dict(s.plotter.profile)
+    for key, value in (("feed_draw", "0"), ("feed_draw", "-500"), ("feed_travel", "fast"), ("line_width", "-1"), ("line_width", 0),
+                       ("line_width", "nan"), ("pen_down", "inf"), ("pen_up", ""), ("pen_up", None), ("feed_draw", "1e999")):
+        answer = s.command({"cmd": "set_profile", key: value, "pen_down" if key == "pen_up" else "pen_up": 1})
+        assert "has to be a number" in answer.get("error", ""), (key, value, answer)
+        assert p.profile == before, (key, value)            # nor is the good value beside it taken
+    for key, value, want in (("line_width", "0,5", 0.5), ("pen_up", "1,25", 1.25), ("pen_down", "-3", -3.0),
+                             ("feed_draw", "1500,9", 1500), ("feed_travel", 0.4, 1)):
+        assert s.command({"cmd": "set_profile", key: value}) == {"ok": True} and p.profile[key] == want, (key, value)
+    paper = s.paper
+    for w, h in ((0, 100), (100, -1), ("x", 100), (None, None), ("nan", 100)):
+        assert "error" in s.command({"cmd": "set_paper", "w": w, "h": h}) and s.paper == paper, (w, h)
+    assert s.command({"cmd": "set_paper", "w": "100,5", "h": 80}) == {"ok": True} and s.paper == (100.5, 80)
+    s.load_svg(os.path.join(HERE, "idraw_demo.svg"))
+    tf = s.cur_tf()
+    for a in ({"x": "nan"}, {"y": "inf"}, {"scale": "nan"}, {"rot": "inf"}, {"x": None}):
+        assert "error" in s.command(dict(a, cmd="set_transform")) and s.cur_tf() == tf, a
+    httpd = idraw_server.serve(os.path.join(HERE, "idraw_demo.svg"), sim=True, port=0, open_browser=False)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base, print_exc = "http://127.0.0.1:%d" % httpd.server_address[1], idraw_server.traceback.print_exc
+    idraw_server.traceback.print_exc = lambda: None          # expected here, no need to see them
+    try:
+        assert call(base + "/api/cmd", {"cmd": "connect", "port": "Simulation"}) == {"ok": True}
+        for a in ({"cmd": "jog", "dx": "far"}, {"cmd": "goto", "x": []}, {"cmd": "set_layer", "index": "a"},
+                  {"cmd": "plot", "start": "a"}, {"cmd": "nudge_z", "delta": "nan"}):
+            assert call(base + "/api/cmd", a)["error"].startswith(a["cmd"] + " failed"), a
+        for body in (b"[1]", b"{", b"\xff"):
+            try:
+                urllib.request.urlopen(base + "/api/cmd", body, timeout=5)
+                raise AssertionError(body)
+            except urllib.error.HTTPError as err:
+                assert err.code == 400, body
+    finally:
+        idraw_server.traceback.print_exc = print_exc
+    httpd.shutdown()
+
+
 def events(base):
     """The events of a new connection to the server, as (kind, data)."""
     with urllib.request.urlopen(base + "/api/events", timeout=5) as r:
@@ -326,6 +366,7 @@ def main():
     httpd.shutdown()
     open_svg()
     other_websites()
+    bad_numbers()
     drawing_sent_when_changed()
     drawing_reused()
     print("ok")

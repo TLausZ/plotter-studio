@@ -692,6 +692,61 @@ def check_pen_height_steps(page):
     wait_idle(page)
 
 
+def check_decimal_comma(page):
+    """0,5 is 0.5 in every number field. What is no number, or makes no sense, opens the error window and the old value is back."""
+    error, value = page.locator("#errPop"), lambda js: page.evaluate("() => " + js)
+
+    def typed(field, text):
+        page.fill(field, text)
+        page.press(field, "Enter")
+
+    old = value("S.state.profile")
+    tab(page, 2)
+    for key, text in (("line_width", "0,45"), ("pen_up", "0,75"), ("feed_draw", "1800,0")):
+        typed("#" + key, text)
+        page.wait_for_function("([k, v]) => S.state.profile[k] === v", arg=[key, float(text.replace(",", "."))])
+        expect(page.locator("#" + key)).to_have_value(text.replace(",", "."))
+    for key, text in (("line_width", "0"), ("feed_draw", "-500"), ("feed_travel", "fast"), ("pen_down", "")):
+        now = value("S.state.profile.%s" % key)
+        typed("#" + key, text)
+        expect(error).to_contain_text('not "%s"' % text)
+        expect(page.locator("#" + key)).to_have_value("%g" % now)
+        assert value("S.state.profile.%s" % key) == now
+        page.click("#errClose")
+    page.route("**/api/cmd", lambda r: (page.wait_for_timeout(200), r.continue_()))        # Save is clicked before the answer
+    page.fill("#line_width", "wide")
+    page.fill("#profName", "Never saved")
+    page.click("#profSave")
+    expect(error).to_contain_text('not "wide"')
+    page.wait_for_timeout(500)
+    page.unroute("**/api/cmd")
+    assert not value("'Never saved' in S.profiles")
+    page.click("#errClose")
+    page.evaluate("p => cmd('set_profile', p)", old)
+    tab(page, 3)
+    page.click("#adj summary")
+    for field, text, js, want in (("#plX", "12,5", "S.content[0]", 12.5), ("#plS", "50,5", "S.tf.scale", 0.505), ("#plM", "7,5", "alignMargin", 7.5)):
+        typed(field, text)
+        page.wait_for_function("v => Math.abs((%s) - v) < 0.001" % js, arg=want)
+    typed("#plM", "-1")
+    expect(error).to_contain_text('not "-1"')
+    expect(page.locator("#plM")).to_have_value("7.5")
+    page.click("#errClose")
+    click_cmd(page, "button[data-pl='1:1']")
+    tab(page, 1)
+    select_cmd(page, "#fmt", "Custom")
+    page.wait_for_function("() => S.paper_name === 'Custom'")
+    for w, h in (("100,5", "80"), ("0", "80"), ("wide", "80")):
+        page.fill("#pw", w)
+        page.fill("#ph", h)
+        click_cmd(page, "#paperApply")
+        if w != "100,5":
+            expect(error).to_contain_text("Width and height")
+            page.click("#errClose")
+        page.wait_for_function("() => S.paper[0] === 100.5 && S.paper[1] === 80")
+        expect(page.locator("#pw")).to_have_value("100.5")
+
+
 def check_plot_with_pause(page):
     tab(page, 3)
     expect(page.locator("#layers tr, .layers tr, #panel input[type=checkbox]").first).to_be_visible()
@@ -1526,7 +1581,7 @@ def check_names_are_text(page):
 
 
 CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
-          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
+          check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,

@@ -45,6 +45,7 @@ import base64
 import collections
 import errno
 import json
+import math
 import os
 import queue
 import re
@@ -52,6 +53,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import unicodedata
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -66,6 +68,18 @@ HTML_FILE = os.path.join(HERE, "idraw_web.html")
 # progress and resume count the paths as they were at the start. LOCKED in idraw_web.html matches.
 PLOT_LOCKED = {"set_paper", "set_placement", "set_transform", "move_by", "rotate", "align", "set_layer", "set_hiding",
                "set_sorting", "set_joining", "load_test", "open_svg", "set_title_block", "set_model", "reset", "delete_profile"}
+
+# the numbers of a pen profile, with the names used in messages. Heights can be negative on a GRBL plotter
+PROFILE_FIELDS = {"pen_up": "Height up", "pen_down": "Height down", "feed_draw": "Drawing speed",
+                  "feed_travel": "Travel speed", "line_width": "Pen width"}
+
+
+def number(v):
+    """A number as it is typed, 0,5 as well as 0.5; ValueError if it is none."""
+    v = float(str(v).replace(",", "."))
+    if not math.isfinite(v):
+        raise ValueError("not a number: %s" % v)
+    return v
 
 
 class Session:
@@ -382,7 +396,7 @@ class Session:
     def command(self, a):
         cmd = a.get("cmd")
         p = self.plotter
-        f = lambda k, d=0.0: float(a.get(k, d))
+        f = lambda k, d=0.0: number(a.get(k, d))
 
         if cmd in PLOT_LOCKED and self.plotting:
             return {"error": "Not while plotting: wait for the end or press Stop."}
@@ -474,17 +488,26 @@ class Session:
 
         # settings; these do not move the machine except a live pen height change
         if cmd == "set_profile":
-            before = dict(p.profile)
-            for k in ("pen_up", "pen_down", "feed_draw", "feed_travel", "line_width"):
+            new = {}
+            for k, label in PROFILE_FIELDS.items():
                 if k in a:
-                    p.profile[k] = float(a[k]) if k in ("pen_up", "pen_down", "line_width") else int(float(a[k]))
+                    height = k.startswith("pen_")
+                    try:
+                        new[k] = number(a[k])
+                        if new[k] <= 0 and not height:
+                            raise ValueError
+                    except ValueError:      # all or nothing: the old values stay
+                        return {"error": "%s has to be a number%s, not \"%s\"." % (label, "" if height else " above 0", a[k])}
+                    if k.startswith("feed_"):
+                        new[k] = max(1, int(new[k]))
+            new = {k: v for k, v in new.items() if v != p.profile[k]}
+            p.profile.update(new)
             key = "pen_up" if p.z_up else "pen_down"
             if key in a and p.connected and not p.busy and p.z_up is not None:
                 p.start(p.pen_up if p.z_up else p.pen_down) if key == "pen_down" else p.start(p.pen_up)
             p.emit("state", None)
-            new = {k for k in before if p.profile[k] != before[k]}
             if not self.plotting and (self.joining and "line_width" in new or
-                                      self.tb_corner != "off" and new & {"line_width", "feed_draw", "feed_travel"}):
+                                      self.tb_corner != "off" and new.keys() & {"line_width", "feed_draw", "feed_travel"}):
                 self.broadcast("snapshot", self.snapshot())     # other paths are joined, other text in the title block
             return {"ok": True}
         if cmd == "load_profile":
@@ -517,7 +540,13 @@ class Session:
             self.say("Profile \"%s\" saved." % name)
             return {"ok": True}
         if cmd == "set_paper":
-            self.paper = (f("w", self.paper[0]), f("h", self.paper[1]))
+            try:
+                paper = f("w", self.paper[0]), f("h", self.paper[1])
+            except ValueError:
+                paper = 0, 0
+            if min(paper) <= 0:
+                return {"error": "Width and height have to be numbers above 0."}
+            self.paper = paper
             self.paper_name = a.get("name", "Custom")
             self.orient = a.get("orient", self.orient)
             self.save()
@@ -540,21 +569,21 @@ class Session:
             try:
                 if cmd == "set_transform":
                     if "rot" in a:
-                        rot = int(round(float(a["rot"]) / 15)) * 15 % 360
+                        rot = int(round(number(a["rot"]) / 15)) * 15 % 360
                         self.set_tf(dict(tf, rot=rot), keep_center=center)
                         tf, box = self.tf, self.content()
                     if "scale" in a:
-                        sc = float(a["scale"])
+                        sc = number(a["scale"])
                         if not 0.01 <= sc <= 100:
                             return {"error": "Scale out of range."}
                         self.set_tf(dict(tf, scale=sc), keep_center=center)
                         tf, box = self.tf, self.content()
                     if "x" in a or "y" in a:
-                        tf = dict(tf, x=tf["x"] + float(a.get("x", box[0])) - box[0],
-                                  y=tf["y"] + float(a.get("y", box[1])) - box[1])
+                        tf = dict(tf, x=tf["x"] + f("x", box[0]) - box[0],
+                                  y=tf["y"] + f("y", box[1]) - box[1])
                     self.set_tf(tf)
                 elif cmd == "move_by":
-                    self.set_tf(dict(tf, x=tf["x"] + float(a.get("dx", 0)), y=tf["y"] + float(a.get("dy", 0))))
+                    self.set_tf(dict(tf, x=tf["x"] + f("dx"), y=tf["y"] + f("dy")))
                 elif cmd == "rotate":
                     step = int(a.get("step", 90))
                     if step % 15:
@@ -563,7 +592,7 @@ class Session:
                 else:
                     if a.get("h") not in (None, "left", "center", "right") or a.get("v") not in (None, "top", "middle", "bottom"):
                         return {"error": "Unknown alignment."}
-                    self.set_tf(core.align(tf, box, self.paper, a.get("h"), a.get("v"), float(a.get("margin", 0))))
+                    self.set_tf(core.align(tf, box, self.paper, a.get("h"), a.get("v"), f("margin")))
             except (TypeError, ValueError):
                 return {"error": "Bad number."}
             return {"ok": True}
@@ -753,12 +782,17 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path != "/api/cmd":
             return self._json({"error": "not found"}, 404)
-        n = int(self.headers.get("Content-Length", 0))
         try:
-            args = json.loads(self.rfile.read(n) or b"{}")
+            args = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+            if not isinstance(args, dict):
+                raise ValueError
         except ValueError:
             return self._json({"error": "bad json"}, 400)
-        result = self.session.command(args)
+        try:
+            result = self.session.command(args)
+        except Exception as err:    # never without an answer: the page could not say that something is wrong
+            traceback.print_exc()
+            result = {"error": "%s failed: %s" % (args.get("cmd"), err)}
         # settings commands change what the preview shows; push a fresh snapshot
         if args.get("cmd") in ("set_paper", "set_placement", "set_layer", "load_profile",
                                "set_unit", "set_pos_mode", "connect", "disconnect", "set_model",

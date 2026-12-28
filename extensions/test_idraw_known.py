@@ -212,22 +212,6 @@ def test_time_left():
 
 # ---------------------------------------------------------------- to test_idraw_server
 
-def test_bad_numbers():
-    """A value that makes no sense is refused with a message, and the old one stays."""
-    s, wrong = idraw_server.Session(sim=True), []
-    before = dict(s.plotter.profile)
-    for key, value in (("feed_draw", "0"), ("feed_draw", "-500"), ("feed_draw", "fast"), ("line_width", "-1"),
-                       ("line_width", "nan"), ("pen_down", "inf")):
-        try:
-            answer = s.command({"cmd": "set_profile", key: value})
-        except (ValueError, OverflowError):
-            answer = {"crash": True}                # the page gets no answer at all
-        if "error" not in answer or s.plotter.profile != before:
-            wrong.append("%s %s%s" % (key, value, " (crash)" if "crash" in answer else ""))
-        s.plotter.profile = dict(before)
-    assert not wrong, "taken: " + ", ".join(wrong)
-
-
 def test_failed_connect():
     """"Connection failed" means that there is none, here with an AxiDraw at the port and an iDraw chosen."""
     s = idraw_server.Session(sim=True)
@@ -362,21 +346,6 @@ def check_steps_by_keyboard(page):
         raise AssertionError("80 times Tab, and never on step 4")
     page.keyboard.press("Enter")
     assert soon(lambda: page.evaluate("() => step") == 3), "Enter does not open step 4"
-
-
-def check_decimal_comma(page):
-    """0,5 is 0.5."""
-    try:
-        for step, field, typed, value in ((2, "#line_width", "0,5", "S.state.profile.line_width"), (3, "#plX", "12,5", "S.content[0]")):
-            tab(page, step)
-            if step == 3:
-                page.click("#adj summary")
-            page.fill(field, typed)
-            page.press(field, "Enter")
-            read = lambda: round(page.evaluate("() => " + value), 2)
-            assert soon(lambda: read() == float(typed.replace(",", ".")), 2), "%s typed into %s gives %s" % (typed, field, read())
-    finally:
-        page.evaluate("() => cmd('set_profile', {line_width: 0.3})")
 
 
 def check_stop_on_a_phone(page):

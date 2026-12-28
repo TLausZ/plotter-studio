@@ -716,16 +716,18 @@ function wirePanel() {
   on('plY', 'change', e => cmd('set_transform', {y: fromU(e.target.value)}));
   on('plS', 'change', e => cmd('set_transform', {scale: parseFloat(e.target.value) / 100}));
   on('plR', 'change', e => cmd('set_transform', {rot: parseFloat(e.target.value)}));   // the server rounds to 15°
-  on('plM', 'change', e => { const v = fromU(e.target.value); if (v >= 0) alignMargin = v; renderPanel(); });
+  on('plM', 'change', e => { const v = fromU(e.target.value); if (v >= 0) alignMargin = v; else showError(`Margin has to be a number, 0 or more, not "${e.target.value}".`); renderPanel(); });
   on('fmt', 'change', applyPaper); on('orient', 'change', applyPaper); on('paperApply', 'click', applyPaper); on('paperSame', 'click', paperFromDrawing);
   on('prof', 'change', e => cmd('load_profile', {name: e.target.value}));
   on('profDel', 'click', () => { $('delText').textContent = S.profile_name; $('delDlg').showModal(); }); lockProfDel();
-  on('profSave', 'click', () => { pushProfileFields(); cmd('save_profile', {name: $('profName').value}); });
-  ['pen_up', 'pen_down', 'feed_draw', 'feed_travel', 'line_width'].forEach(k => on(k, 'change', e => cmd('set_profile', {[k]: e.target.value})));
+  on('profSave', 'click', async () => { const name = $('profName').value; if (!(await pushProfileFields()).error) cmd('save_profile', {name}); });
+  PROFILE_KEYS.forEach(k => on(k, 'change', e => setProfile(k, e.target)));
   P.querySelectorAll('input[name=pm]').forEach(r => r.onchange = () => { cmd('set_pos_mode', {mode: r.value}); S.pos_mode = r.value; renderPosBox(); });
   renderPosBox();
 }
-function pushProfileFields() { const a = {}; ['pen_up', 'pen_down', 'feed_draw', 'feed_travel', 'line_width'].forEach(k => { if ($(k)) a[k] = $(k).value; }); return cmd('set_profile', a); }
+const PROFILE_KEYS = ['pen_up', 'pen_down', 'feed_draw', 'feed_travel', 'line_width'];
+function pushProfileFields() { const a = {}; PROFILE_KEYS.forEach(k => { if ($(k)) a[k] = $(k).value; }); return cmd('set_profile', a); }
+async function setProfile(k, field) { if ((await cmd('set_profile', {[k]: field.value})).error) field.value = S.state.profile[k]; }   // refused: the old value is back
 function renderPosBox() {
   const box = $('posBox'); if (!box) return;
   const m = S.pos_mode;
@@ -740,7 +742,6 @@ function applyPaper() {
   let w, h;
   if (name === 'Custom') [w, h] = $('pw') ? [fromU($('pw').value), fromU($('ph').value)] : S.paper;   // just chosen: starts from the present size
   else { [w, h] = S.formats[name]; if (orient === 'portrait') [w, h] = [h, w]; }
-  if (!(w > 0 && h > 0)) return;
   cmd('set_paper', {w, h, name, orient});
 }
 function paperFromDrawing() {   // the drawing's page, as it lies on the sheet; Custom if no format is within 0.5 mm
@@ -1001,6 +1002,8 @@ $('unit').onchange = e => { e.target.blur(); cmd('set_unit', {unit: e.target.val
 $('stop').onclick = () => cmd('stop');
 $('pauseGo').onclick = () => { $('overlay').classList.remove('show'); cmd('resume'); };
 $('pauseStop').onclick = () => { $('overlay').classList.remove('show'); cmd('stop'); };
+// 0,5 is 0.5, in every number field and before its own handler reads it
+document.addEventListener('change', e => { if (e.target.matches('#panel input.mono, #overlay input.mono')) e.target.value = e.target.value.replace(',', '.'); }, true);
 // a clicked button gives the focus back, else the next key (arrows, space) puts the focus ring on it; Tab still shows the ring
 document.addEventListener('click', e => { if (e.detail) e.target.closest?.('button,summary')?.blur(); }, true);
 document.addEventListener('keydown', e => {
