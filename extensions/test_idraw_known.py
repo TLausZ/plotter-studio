@@ -6,30 +6,21 @@ or _server, check_ to CHECKS in test_idraw_e2e). Only a failed assert counts as 
 needs to get that far goes through given(), so a check that no longer works is reported as broken.
 No device is touched. Needs Playwright, like test_idraw_e2e.
 """
-import base64
 import contextlib
-import html
-import json
 import os
 import re
-import signal
-import subprocess
 import sys
 import tempfile
 import threading
 import time
 import traceback
 import types
-import urllib.error
-import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 
 from playwright.sync_api import sync_playwright
 
 import idraw_core as core
 import idraw_server
-import test_idraw_server
-from test_idraw_e2e import click_cmd, reset, tab, wait_idle       # sets the simulator to 40 times the speed
+from test_idraw_e2e import reset, tab        # sets the simulator to 40 times the speed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEMO = os.path.join(HERE, "idraw_demo.svg")
@@ -105,7 +96,6 @@ def connect(session, board):
 @contextlib.contextmanager
 def server(path=None):
     httpd = idraw_server.serve(path, sim=True, port=0, open_browser=False)
-    httpd.handle_error = lambda *a: None            # a request that crashes the handler is one of the known problems
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
         yield "http://127.0.0.1:%d" % httpd.server_address[1]
@@ -269,19 +259,6 @@ def check_steps_by_keyboard(page):
         raise AssertionError("80 times Tab, and never on step 4")
     page.keyboard.press("Enter")
     assert soon(lambda: page.evaluate("() => step") == 3), "Enter does not open step 4"
-
-
-def check_stop_on_a_phone(page):
-    """Stop is in the window of a phone, too, without scrolling sideways."""
-    phone = page.context.browser.new_context(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
-    try:
-        p = phone.new_page()
-        p.goto(page.url)
-        p.wait_for_function("() => S")
-        box = p.locator("#stop").bounding_box()
-        assert box["x"] >= 0 and box["x"] + box["width"] <= 390, "Stop ends at %d px, the window at 390" % (box["x"] + box["width"])
-    finally:
-        phone.close()
 
 
 def check_page_without_internet(page):

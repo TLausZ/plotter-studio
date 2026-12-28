@@ -4,9 +4,9 @@ Five scripts for the computer, all plain that print `ok` (no test framework). Ru
 
 Logic, `python3 test_idraw_core.py`: axis mapping and G-code of a plot run, origin after jog and `G92`, stop ends after the current line, resume from path N, plot only one path, plot time estimate and the timing of a run (pauses left out, none after a stop), placement modes, rotation and alignment, hidden lines (a filled shape looked up by its edges beside the line gives the same pieces as with every edge; a line along the edge of a shape stays whole if the shape has no stroke and is drawn once if it has one; a drawing without any stroke keeps its outlines), points left out (each at most 0.01 mm from the line drawn, no line longer than 5 mm by it), the curves of a small drawing enlarged (a circle of 5 mm is as round at 190 mm as one drawn that large), test patterns, console parser (G0/G1, G90/G91, G92, `$H`, `$1`).
 
-G-code and faults, `python3 test_idraw_gcode.py`: a small machine model follows the lines sent to the plotter and must have drawn exactly the paths on the board, past every point of the file, for the demo and every test drawing, in several placements and turns, sorted and unsorted, for iDraw, GRBL and AxiDraw; pen up on every travel, right feed rates, back at the origin at the end. A fake board with GRBL's move buffer then answers late, with an error or an alarm, not at all, or loses its cable; disconnect during a plot; 150 stops at random moments, each followed by Resume, after which every path must be complete. The fake board follows the GRBL documentation and the [analysis of the original plugin](iDraw%20Extension%20Analysis%202026-09-02.md); the real one can differ. Single tests by name: `python3 test_idraw_gcode.py replay random_stops`.
+G-code and faults, `python3 test_idraw_gcode.py`: a small machine model follows the lines sent to the plotter and must have drawn exactly the paths on the board, past every point of the file, for the demo and every test drawing, in several placements and turns, sorted and unsorted, for iDraw, GRBL and AxiDraw; pen up on every travel, right feed rates, back at the origin at the end. A fake board with GRBL's move buffer then answers late, with an error or an alarm, not at all, or loses its cable; disconnect during a plot; another pen set in a pause, with Continue or Stop right behind the last command: the pen is at its new height before anything moves; 150 stops at random moments, each followed by Resume, after which every path must be complete. The fake board follows the GRBL documentation and the [analysis of the original plugin](iDraw%20Extension%20Analysis%202026-09-02.md); the real one can differ. Single tests by name: `python3 test_idraw_gcode.py replay random_stops`.
 
-Server, `python3 test_idraw_server.py`: starts the server with the simulator on a free port and talks HTTP: snapshot with layers and strokes, connect, home, unit, placement (presets, rotate about the centre, align with margin, move, X field, bad values), layer flags (the title block row's Plot box turns the title block on in the last corner and off), jog, plot to the end, frame around the drawing, plot only one path (no layer pause, stays at the path's end, bad ranges refused), time factor (not from the simulator or plots under a minute), error on an unknown command; the drawing goes to a page again only when it changed, and a command that comes in while a snapshot is made never leaves an old drawing behind.
+Server, `python3 test_idraw_server.py`: starts the server with the simulator on a free port and talks HTTP: snapshot with layers and strokes, connect, home, unit, placement (presets, rotate about the centre, align with margin, move, X field, bad values), layer flags (the title block row's Plot box turns the title block on in the last corner and off), jog, plot to the end, frame around the drawing, plot only one path (no layer pause, stays at the path's end, bad ranges refused), time factor (not from the simulator or plots under a minute), error on an unknown command; the drawing goes to a page again only when it changed, and a command that comes in while a snapshot is made never leaves an old drawing behind. Requests from other websites are refused. Numbers that make no sense are refused with a message, and every command gets an answer. A damaged settings file is kept, and saving on a full disk leaves the old one whole. The Mac is kept awake during a plot and a pause only. Ctrl+C, a closed terminal and a shutdown in the middle of a line of more than 5 s each end with the pen up.
 
 Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40× faster) and drives the page in headless Chromium with Playwright (once: `pip install playwright`, `playwright install chromium`; `--headed` shows the browser). `reset(page)` runs before every check: fresh page without browser storage, mm, A4 landscape, 1:1, connected to the simulator, homed, pen up. Checks are therefore independent of their order, and one or more can be run by name: `python3 test_idraw_e2e.py splitter zoom_and_pan`. One function per check:
 
@@ -15,6 +15,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | stop_is_red_only_while_moving | Stop is quiet at rest and red while the machine moves, plots or waits, same size, never disabled, and stops a plot |
 | steps_in_messages_are_links | "step N" in the four messages that name a step opens it, by mouse and keyboard; the small window closes |
 | errors_stay_in_a_window | an error opens a window over the board that stays until closed; a connection lost during a plot shows the reason and a link to step 1; Stop, steps and board tools stay free |
+| damaged_settings | started with a settings file that could not be read, the page says so in the error window, also after a reload |
 | busy_lights_up_the_status | a command refused while the carriage moves lights up the status chip; a held key adds one line to the log |
 | title_block_follows_the_pen_fields | a new pen width or feed shows in the title block at once, the fields in use stay as typed |
 | hidden_lines_progress | long hidden-line removal shows a bar and a percentage that only grow, a quick one none |
@@ -23,11 +24,14 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | connect_and_home | disconnect, status chip, the "Not connected" window leaves step 1 free to click and closes on connecting, a held key logs once, connect to Simulation, home, position 0/0, pen unknown |
 | steps_fit_without_scrolling | each of the four steps fits the panel at 1280 × 690 |
 | keyboard_jog_and_pen | keys 2 and arrows move 10 mm, Space toggles the pen, home symbol returns to origin |
+| keys_behind_a_dialog | an open dialog takes the keys, nothing moves behind it; Esc still stops, Space on Cancel is a click on it |
+| space_on_a_button | Space presses the button that Tab has reached, as Enter does; after a click with the mouse it moves the pen |
 | console | hand-typed line updates position and trace, history with arrow up, reference dialog fills the input |
 | paper_and_title_block | format and orientation appear in the title block |
 | paper_fields_and_orientation | the size and the sheet rectangle follow format and orientation; only Custom has fields for width and height, starting from the size before |
 | paper_same_as_drawing | Same as drawing takes format and orientation from the drawing's page, also turned by 90°; an unknown size becomes Custom; opening a drawing alone leaves the paper |
 | pen_height_steps | − and + change a pen height by 0.5 mm, a typed value is taken, both heights stand in one row |
+| decimal_comma | 0,5 is 0.5 in the fields of the steps Paper, Pen and Plot; what makes no sense opens the error window, the old value is back, and Save saves nothing |
 | units | cm in readout and title block, back to mm, without drawing the paths again |
 | splitter | drag resizes the board, minimums for console and board, double-click resets and forgets |
 | zoom_and_pan | 4× quarters the viewBox around the centre, drag pans, 0.5× doubles it, double-click resets |
@@ -42,6 +46,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | reset_button | Reset in the app bar opens a dialog; Cancel changes nothing; Reset restores mm, 1:1, view, layers and keeps the paper, clears browser storage (the reloaded page starts at step 1 and stores only its new view), keeps the connection |
 | plot_with_pause | plot runs, pause dialog before the `!` layer, continue, finished with all strokes done (drawing plus title block) |
 | pause_button | Pause while plotting waits after the current path with the pen up; the dialog survives a reload; Continue draws the rest; the button is there only while plotting |
+| pen_in_a_pause | the window of a pause sets the next pen: profile, heights by step, typed and by key, Up and Down; the page follows, also after a reload, and Continue raises the pen to its height before the carriage moves; Space presses no button behind the window, Esc closes an error or a dialog without ending the plot |
 | locked_while_plotting | Placement, layers, paper, test drawing, model, Open SVG, Reset and the corner button are disabled while a plot runs or waits, and free afterwards |
 | narrow_layout | at 820 px: board, steps, log in this order, the app bar with Stop stays on top while scrolling |
 | stop_with_escape | Esc stops a running plot, pen up, status ready |
@@ -64,10 +69,11 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | sort_paths | The checkbox in the Plot step orders the paths for less travel and lowers the estimate; beside it stands "can save 21.0 m" while it is off, "−21.0 m" while it is on, or "no gain"; pointing at it or tapping it opens the travel in both orders and the time saved; the setting survives a reload; unticking brings the document's order back. |
 | placement_adjust | Position, scale, rotation: rotate by 90°, a preset keeps the rotation, 15° steps and the angle field (rounded to 15°), align right to a 10 mm margin, X field, scale 50 % halves the width, back to 1:1. |
 | drag_drawing | With Position, scale, rotation open, dragging the drawing on the board moves it by the dragged distance; 1:1 brings it back. |
+| names_are_text | names of layers, files and profiles with quotes and HTML in them are shown as they are; such a profile can be chosen again and deleted |
 
 The server and e2e runs write their settings to an empty file in a temporary folder, so they start from the defaults and never touch `idraw_interactive_settings.json`. Add a check by writing `check_<name>(page)`, listing it in `CHECKS`, and adding its line to the table above. A click or a select that sends a command goes through `click_cmd` or `select_cmd`, which wait for the server's reply: the server is threaded, so two commands sent back to back can finish in the wrong order.
 
-Known problems, `python3 test_idraw_known.py`: 27 checks from a review on 29 December 2026. Each one says how it should be and fails today; the output has a line for each with what happens now. `ok` means that all of them still fail. A check that passes is reported as `FIXED` and the script ends with an error, until the check has moved to the normal tests, where it has to pass from then on: `test_` to one of the first three scripts, `check_` to `CHECKS` in the browser tests. `BROKEN` means that the check itself no longer works.
+Known problems, `python3 test_idraw_known.py`: 17 checks, left from a review on 29 December 2026. Each one says how it should be and fails today; the output has a line for each with what happens now. `ok` means that all of them still fail. A check that passes is reported as `FIXED` and the script ends with an error, until the check has moved to the normal tests, where it has to pass from then on: `test_` to one of the first three scripts, `check_` to `CHECKS` in the browser tests. `BROKEN` means that the check itself no longer works.
 
 Not covered: screenshot comparisons, touch and tablet, the real plotter (checklist below).
 
@@ -90,7 +96,7 @@ For the first runs on an iDraw H A1, from harmless to serious. Go on only when a
 - [ ] Set the heights in step 3, then Cycle and Test stroke.
 - [ ] A4-landscape-accuracy, with Sort paths off (sorting may turn paths around and hide belt play): measure the lengths, look at whether lines meet at the corners.
 - [ ] A4-landscape-pen-height and A4-landscape-speed-rows: choose height and feed rates, save the profile.
-- [ ] The demo drawing with the pause before layer 2: change the pen, Continue.
+- [ ] The demo drawing with the pause before layer 2: change the pen, set its heights in the window with Down, − and +, Continue. The pen lifts to its new height before the carriage moves.
 - [ ] Is the pen up and at rest when the pause dialog appears? If it still moves, the board works through its buffer. Write down for how long.
 - [ ] A drawing with and without Join paths: no visible bridges, fewer pen lifts.
 - [ ] The same drawing with and without Sort paths: same picture, compare the time with the estimate.
@@ -102,7 +108,9 @@ For the first runs on an iDraw H A1, from harmless to serious. Go on only when a
 - [ ] Resume from N after the stop: the interrupted path is drawn again and lies on the first one.
 - [ ] One line at 200 mm/min over the whole sheet, followed by short ones: no "No reply" in the log.
 - [ ] Pull the USB cable while the pen draws: the page shows disconnected. Does the carriage stop? Plug in, Connect, Home, Resume from N.
-- [ ] Disconnect during a plot: the pen lifts first.
+- [ ] Disconnect during a plot, also in a line of more than 5 s: the pen lifts first.
+- [ ] Ctrl+C in the Terminal window during a long line, then the same by closing the window: the pen lifts after the line.
+- [ ] A plot on battery that takes longer than the time until the Mac would sleep, without touching the computer.
 - [ ] Only without a pen and with a hand on the switch: type `!` during a long move, then `~`. If the board stops and goes on, Stop and Pause can become immediate.
 
 ### Around it

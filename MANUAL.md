@@ -16,7 +16,9 @@ Keep the project folder together: the start file and the server find everything 
 
 ## Start
 
-On a Mac, double-click `Plotter Studio.command`. A Terminal window opens with the server, and the page opens in the browser. If Plotter Studio is already running, a second double-click only opens the page again. Closing the Terminal window ends the server and a running plot, so leave it open until the plot is done.
+On a Mac, double-click `Plotter Studio.command`. A Terminal window opens with the server, and the page opens in the browser. If Plotter Studio is already running, a second double-click only opens the page again. Leave the window open until the plot is done: closing it, or Ctrl+C in it, ends Plotter Studio. A running plot then stops after the current line and the pen goes up; a second Ctrl+C does not wait for that.
+
+While a plot runs or waits at a pause, the Mac does not go to sleep by itself, also on battery. The screen may go dark. Closing the lid of a MacBook still puts it to sleep, and on Linux and Windows the sleep has to be switched off in the system settings.
 
 If macOS refuses to open the file because it was downloaded, allow it once in System Settings under Privacy & Security.
 
@@ -84,11 +86,13 @@ Trace frame moves around the sheet with the pen up, so you can check the positio
 
 ### Pen
 
-Insert the pen. Down lowers it, Up raises it; the heights are in mm and can be changed in 0.5 mm steps with − and +, or typed, or with Shift+Up and Shift+Down on the keyboard. Lower the pen until it sits cleanly on the paper, raise it and check that it clears the sheet.
+Insert the pen. Down lowers it, Up raises it; the heights are in mm and can be changed in 0.5 mm steps with − and +, or typed, or with Shift+Up and Shift+Down on the keyboard. Lower the pen until it sits cleanly on the paper, raise it and check that it clears the sheet. When a height changes, also by choosing another profile, a pen that stands at it goes along at once.
 
 Cycle lowers the pen, waits half a second and raises it. Test stroke draws a 30 mm line to the right of the current position and returns.
 
 Drawing and Travel are the feed rates with the pen down and up, in mm/min. Pen width is the width of the line you measured on paper, in mm. The title block prints it behind the name of the profile, and the board draws the lines that wide; the plot itself does not change.
+
+In all number fields 0,5 is the same as 0.5. A value that makes no sense, like a feed rate of 0, is refused with a message, and the old one is back in the field.
 
 Heights, feed rates and pen width form a profile. Type a name under "Save as" and click Save to keep it; choose it later in Profile. A changed name makes another profile, it does not rename the old one. The bin deletes the profile that is chosen, after a question; Default stays.
 
@@ -108,13 +112,15 @@ Position, scale, rotation (click to unfold) places the drawing freely. X and Y a
 
 <img src="docs/ui/placement.png" alt="Position, scale, rotation unfolded: X, Y and Scale fields, six align buttons, Sheet or Margin, Margin field with the drawing size, Angle field, rotate left and right, 15 or 90 degree steps" width="479">
 
-Layers lists the layers of the document with their number of paths. Untick a layer to skip it. Tick "Pause before" to stop before a layer, for example to change the pen; a dialog asks to continue. Layer names in Inkscape set the defaults: a name starting with `!` pauses before the layer, a name starting with `%` is a note layer and is never plotted. The last row, Title block, is the title block from the board. Its Plot box and the corner button on the board show the same thing: turned off with the corner button, the box is empty, and unticking the box turns the title block off. Turning it on again, with the box or the corner button, brings it back where it was when the box turned it off; after the corner button turned it off, it goes on with bottom right, as the button's cycle does.
+Layers lists the layers of the document with their number of paths. Untick a layer to skip it. Tick "Pause before" to stop before a layer, for example to change the pen. Layer names in Inkscape set the defaults: a name starting with `!` pauses before the layer, a name starting with `%` is a note layer and is never plotted. The last row, Title block, is the title block from the board. Its Plot box and the corner button on the board show the same thing: turned off with the corner button, the box is empty, and unticking the box turns the title block off. Turning it on again, with the box or the corner button, brings it back where it was when the box turned it off; after the corner button turned it off, it goes on with bottom right, as the button's cycle does.
 
 <img src="docs/ui/layers.png" alt="Layers group: Hide lines behind filled shapes, Sort paths with the travel and Join paths with the pen lifts they save, and the table with Plot and Pause before boxes for 1 Frame, !2 Detail red and Title block" width="479">
 
-The dialog before a paused layer:
+Before a paused layer the pen lifts and this window opens:
 
-<img src="docs/ui/pause-dialog.png" alt="Dialog Pause before layer !2 Detail red with the buttons Stop and Continue" width="480">
+<img src="docs/ui/pause-dialog.png" alt="Dialog Pause before layer !2 Detail red: the Profile list, the heights Up and Down with minus and plus, the buttons Up and Down, below them Stop and Continue" width="480">
+
+Change the pen, then choose its profile, or set its heights as in step 3: Down lowers it, − and + or a typed number move it. Space and Shift+Up, Shift+Down work here, too. The pen stands where the last path ended and leaves a dot there when it is lowered; put a scrap of paper under it if that matters. Continue raises the pen to its height before the carriage moves.
 
 Hide lines behind filled shapes drops the parts of lines that lie behind a filled shape drawn later in the document, as if the shape covered them. A line along the edge of such a shape stays if the shape has no stroke; if it has one, the edge is drawn once. A shape without a stroke only covers and is not drawn itself; if nothing in the drawing has a stroke, as in many logos, the outlines of all shapes are drawn. The drawing is loaded again when the box is toggled. If that takes longer, as with thousands of large fills on top of each other, a bar shows how far it is.
 
@@ -134,7 +140,7 @@ Start plot starts. If paths leave the sheet or the machine travel, they are ambe
 
 Points of the drawing that make no difference are left out: on the paper each of them lies at most 0.01 mm from the line that is drawn. The plotter gets fewer commands that way, for the stress test drawing about half as many.
 
-While the plot runs, a Pause button stands below the progress. The pen finishes the current path, lifts and waits, for example to clean the pen or to straighten the sheet. A dialog then offers Continue and Stop. A long path takes its time, and the button reads "Pausing after this path" until it is done. Stop is the faster way to halt: it takes effect after the current line. Resume from N then goes on with the interrupted path, from its start.
+While the plot runs, a Pause button stands below the progress. The pen finishes the current path, lifts and waits, for example to clean the pen or to straighten the sheet. The same window as before a paused layer then offers Continue and Stop. A long path takes its time, and the button reads "Pausing after this path" until it is done. Stop is the faster way to halt: it takes effect after the current line. Resume from N then goes on with the interrupted path, from its start.
 
 <img src="docs/ui/pause.png" alt="Pause button" width="82">
 
@@ -264,7 +270,7 @@ The line between board and log can be dragged to change their size; double-click
 
 ## Keyboard
 
-Keys work when no input field has focus. While the plotter still moves, a key or button is refused and the status at the top lights up amber for a moment. Without a connection they move nothing, and neither do the buttons; a small window under step 1 then says so.
+Keys work when no input field has focus. Behind an open dialog only Esc does; the window of a pause also takes the keys for the pen. While a plot waits there, Esc closes an open dialog or the error window first, and the next Esc stops the plot. On a button reached with Tab, Space presses the button. While the plotter still moves, a key or button is refused and the status at the top lights up amber for a moment. Without a connection they move nothing, and neither do the buttons; a small window under step 1 then says so.
 
 <img src="docs/ui/status-busy.png" alt="Status chip Moving, lit up amber" width="88"> &nbsp; <img src="docs/ui/not-connected.png" alt="Steps, below 1 Connect the window: Not connected, Choose the port and click Connect in step 1 first." width="527">
 
@@ -303,6 +309,10 @@ Reset in the app bar puts view, placement, layers and origin back to the default
 ## Troubleshooting
 
 The board does not answer. The software waits for the expected move time plus 15 s (homing: 120 s), then drops the connection. Check the cable and power, Connect again and Home.
+
+The settings file could not be read. This can happen after a crash or a power cut. Pen profiles and settings start from the defaults, so check the pen heights before you plot. The damaged file is kept in the folder `extensions` as `idraw_interactive_settings.json.damaged`. It is plain text: the profiles can be read in it and entered again.
+
+The page only says "Refused". It was opened under a name that Plotter Studio does not know. Use `localhost` or the address that the server prints; other names are refused so that no website can send commands to the plotter.
 
 The page shows an old drawing. Each run of the extension starts a server; if the old one is still running, the new one takes the next free port. Close the old browser tab and run the extension again.
 
