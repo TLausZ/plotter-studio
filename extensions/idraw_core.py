@@ -264,6 +264,7 @@ class Layer:
     def __init__(self, name, paths, pause=False, skip=False, number=None):
         self.name = name
         self.paths = paths      # list of polylines [(x_mm, y_mm), ...]
+        self.source = paths     # the same in document order; paths may be sorted (sort_layers)
         self.pause = pause
         self.skip = skip
         self.number = number    # leading number in the layer name, e.g. 2 for "2 red"
@@ -549,6 +550,63 @@ def align(tf, box, paper, h=None, v=None, margin=0.0):
 
 def path_length(p):
     return sum(math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]) for i in range(1, len(p)))
+
+
+def _travel(paths, start):
+    """Pen-up distance from start through the paths in order."""
+    d = 0.0
+    for p in paths:
+        d += math.dist(start, p[0])
+        start = p[-1]
+    return d
+
+
+def sort_paths(paths, start=(0.0, 0.0)):
+    """Order for less pen-up travel: always on to the nearest free path end, drawing a path
+    backwards when its end is nearer. The given order comes back if that is not longer."""
+    todo = [p for p in paths if p]
+    if len(todo) < 2:
+        return paths
+    ends = [(p[0], p[-1]) for p in todo]
+    xs, ys = [e[0] for pair in ends for e in pair], [e[1] for pair in ends for e in pair]
+    # ponytail: nearest neighbour on a grid of about one path per cell; slow only if thousands of paths
+    # start at the same point. 2-opt on top if the travel left over ever matters.
+    cell = max(max(xs) - min(xs), max(ys) - min(ys)) / math.sqrt(len(todo)) or 1.0
+    key = lambda pt: (int(pt[0] // cell), int(pt[1] // cell))
+    grid = {}
+    for i, pair in enumerate(ends):
+        for e in (0, 1):
+            grid.setdefault(key(pair[e]), set()).add((i, e))
+    best = min((math.dist(start, pair[e]), i, e) for i, pair in enumerate(ends) for e in (0, 1))
+    out = []
+    while True:
+        _d, i, e = best
+        for k in (0, 1):
+            grid[key(ends[i][k])].discard((i, k))
+        out.append(todo[i][::-1] if e else todo[i])
+        if len(out) == len(todo):
+            break
+        pos, best, r = out[-1][-1], None, 0
+        cx, cy = key(pos)
+        while best is None or best[0] > (r - 1) * cell:     # cells r steps away are at least r - 1 cells off
+            for x in range(cx - r, cx + r + 1):
+                for y in range(cy - r, cy + r + 1) if abs(x - cx) == r else (cy - r, cy + r):
+                    for i, e in grid.get((x, y), ()):
+                        c = (math.dist(pos, ends[i][e]), i, e)
+                        if best is None or c < best:
+                            best = c
+            r += 1
+    return out if _travel(out, start) < _travel(todo, start) else paths
+
+
+def sort_layers(layers, on):
+    """Sort the paths within each layer, or put them back in document order. The layers keep their
+    order; each one starts where the one before it ends."""
+    pos = (0.0, 0.0)
+    for lyr in layers:
+        lyr.paths = sort_paths(lyr.source, pos) if on else lyr.source
+        if lyr.paths and lyr.paths[-1] and not lyr.skip:
+            pos = lyr.paths[-1][-1]
 
 
 def estimate(strokes, profile, pen_s, start=(0.0, 0.0)):

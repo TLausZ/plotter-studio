@@ -23,6 +23,7 @@ set_model(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|next; n
 open_svg(name, data: the file in base64; replaces the document, a file that cannot be read changes nothing).
     plot takes an optional "start" (stroke index) to resume or replot from that path, and an
     optional "end" (stroke index to stop before; start + 1 plots only that path, without layer pauses).
+    set_sorting(on): paths within each layer in the order with less pen-up travel, or as in the document.
     set_hiding(on): hidden-line removal, lines behind filled shapes are dropped on load.
     Free placement (switches the placement to "custom"): set_transform(x, y: top-left of the drawing
     in mm; scale: factor, kept about the drawing's centre; rot: angle in degrees, rounded to 15),
@@ -73,6 +74,7 @@ class Session:
         self.tb_corner = self.settings.get("tb_corner", "br")   # title block: tl, tr, br, bl or off
         self.tb_last = self.settings.get("tb_last", "br")       # where turning it on puts it: the box, or the corner button from off
         self.hiding = bool(self.settings.get("hiding", False))  # hidden-line removal on load
+        self.sorting = bool(self.settings.get("sorting", False))  # paths sorted for less travel
         self.tb_layer = core.Layer("Title block", [])          # virtual last layer, shown and plotted unless tb_corner is off
         self.placement = "1:1"     # a preset (core.PLACEMENTS) or "custom", which uses self.tf
         self.tf = core.preset("1:1", (297.0, 210.0), core.PAPER_FORMATS["A4"])
@@ -134,6 +136,7 @@ class Session:
     def load_svg(self, path):
         try:
             w, h, layers = core.load_svg(path, hiding=self.hiding)
+            core.sort_layers(layers, self.sorting)
             self.page, self.layers = (w, h), layers
             self.svg_name = os.path.basename(path)
             self.svg_error = None
@@ -257,7 +260,7 @@ class Session:
             "layers": [{"name": l.name, "enabled": l.enabled, "pause": l.pause, "n": len(l.paths)} for l in self.layers]
                       + [{"name": self.tb_layer.name, "enabled": self.tb_corner != "off", "pause": self.tb_layer.pause,
                           "n": len(self.tb_layer.paths) if self.tb_corner != "off" else None}],   # Plot box = title block on/off
-            "tb_corner": self.tb_corner, "hiding": self.hiding,
+            "tb_corner": self.tb_corner, "hiding": self.hiding, "sorting": self.sorting,
             "pen_s": p.pen_seconds, "time_factor": self.settings.get("time_factor", {}).get(p.model),   # plot time estimate
             "test_files": self.test_files(), "test_file": self.test_file,
             "doc_name": os.path.basename(self.svg_path) if self.svg_path else "",
@@ -272,7 +275,7 @@ class Session:
     def save(self):
         self.settings.update(unit=self.unit, paper=self.paper, paper_name=self.paper_name,
                              orient=self.orient, pos_mode=self.pos_mode, model=self.plotter.model,
-                             tb_corner=self.tb_corner, tb_last=self.tb_last, hiding=self.hiding,
+                             tb_corner=self.tb_corner, tb_last=self.tb_last, hiding=self.hiding, sorting=self.sorting,
                              last_profile=self.profile_name)
         core.save_settings(self.settings)
 
@@ -472,6 +475,14 @@ class Session:
             self.reload()
             self.save()
             return {"ok": True}
+        if cmd == "set_sorting":
+            if p.busy:      # the running plot counts in the old order
+                return {"error": "Busy: wait for the current operation or press Stop."}
+            self.sorting = bool(a.get("on"))
+            self.progress = None
+            core.sort_layers(self.layers, self.sorting)
+            self.save()
+            return {"ok": True}
         if cmd == "load_test":
             # a test drawing from tests/ replaces the document; "" brings the document back
             name = str(a.get("name", ""))
@@ -602,7 +613,7 @@ class Handler(BaseHTTPRequestHandler):
         # settings commands change what the preview shows; push a fresh snapshot
         if args.get("cmd") in ("set_paper", "set_placement", "set_layer", "load_profile",
                                "set_unit", "set_pos_mode", "connect", "disconnect", "set_model",
-                               "set_title_block", "save_profile", "reset", "load_test", "open_svg", "set_hiding",
+                               "set_title_block", "save_profile", "reset", "load_test", "open_svg", "set_hiding", "set_sorting",
                                "set_transform", "move_by", "rotate", "align"):
             self.session.broadcast("snapshot", self.session.snapshot())
         self._json(result)

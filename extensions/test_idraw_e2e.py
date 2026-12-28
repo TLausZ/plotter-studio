@@ -699,6 +699,29 @@ def check_hidden_lines(page):
 
 
 
+def check_sort_paths(page):
+    """Plot step: the checkbox orders the paths for less travel, the estimate drops, the setting
+    survives a reload, unticking brings the document's order back."""
+    tab(page, 3)
+    select_cmd(page, "#testFile", "A4-landscape-accuracy.svg")
+    page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
+    tab(page, 4)
+    first = page.evaluate("() => JSON.stringify(S.strokes)")
+    before = page.evaluate("() => estimate().travel")
+    expect(page.locator("#sorting")).not_to_be_checked()
+    page.check("#sorting")
+    page.wait_for_function("t => S.sorting && estimate().travel < t / 3", arg=before)
+    page.reload()
+    expect(page.locator("#steps li")).to_have_count(5)
+    tab(page, 4)
+    expect(page.locator("#sorting")).to_be_checked()
+    page.uncheck("#sorting")
+    page.wait_for_function("s => !S.sorting && JSON.stringify(S.strokes) === s", arg=first)
+    tab(page, 3)
+    select_cmd(page, "#testFile", "")
+    page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
+
+
 def check_placement_adjust(page):
     """Plot step: rotate in 90° and 15° steps and by the angle field, align to the margin, X field and scale; presets keep the rotation."""
     tab(page, 4)
@@ -759,7 +782,7 @@ CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keybo
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_view_survives_reload, check_hidden_lines, check_placement_adjust, check_drag_drawing]
+          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
 
 
 def main():

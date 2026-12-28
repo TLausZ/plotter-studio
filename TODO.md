@@ -14,10 +14,9 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 - Tablet: test on the iPad and optimise touch handling (splitter hit area ~24 px, `touch-action: none` on splitter, board and zoom slider, maybe pinch zoom).
 - Watercolor and brush setup wizard: guides through placing paint wells and brushes, dipping and rinsing positions.
 
-- Path sorting via `plot_optimizations.reorder` before load_svg.
-
 ## Done
 
+- 28 Dec 2026: Sort paths in the Plot step, off by default; Open SVG in the app bar and a start file, the Inkscape extension is gone.
 - 2 Oct 2026: MANUAL.md shows a crop of every small control and dialog it describes (docs/ui/, made by docs/make_screenshots.py); command reference escapes all columns.
 - 1 Oct 2026: MANUAL.md section Test drawings: every file in tests/ with a picture (docs/tests/, made by docs/make_screenshots.py) and what it is for.
 - 1 Oct 2026: e2e check title_block_switches uses corner button and Plot box in turn; e2e suite at 28 checks.

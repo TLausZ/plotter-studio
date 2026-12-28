@@ -112,13 +112,15 @@ Position, scale, rotation (click to unfold) places the drawing freely. X and Y a
 
 Layers lists the layers of the document with their number of paths. Untick a layer to skip it. Tick "Pause before" to stop before a layer, for example to change the pen; a dialog asks to continue. Layer names in Inkscape set the defaults: a name starting with `!` pauses before the layer, a name starting with `%` is a note layer and is never plotted. The last row, Title block, is the title block from the board. Its Plot box and the corner button on the board show the same thing: turned off with the corner button, the box is empty, and unticking the box turns the title block off. Turning it on again, with the box or the corner button, brings it back where it was when the box turned it off; after the corner button turned it off, it goes on with bottom right, as the button's cycle does.
 
-<img src="docs/ui/layers.png" alt="Layers group: Hide lines behind filled shapes, and the table with Plot and Pause before boxes for 1 Frame, !2 Detail red and Title block" width="479">
+<img src="docs/ui/layers.png" alt="Layers group: Hide lines behind filled shapes, Sort paths, and the table with Plot and Pause before boxes for 1 Frame, !2 Detail red and Title block" width="479">
 
 The dialog before a paused layer:
 
 <img src="docs/ui/pause-dialog.png" alt="Dialog Pause before layer !2 Detail red with the buttons Stop and Continue" width="480">
 
 Hide lines behind filled shapes drops the parts of lines that lie behind a filled shape drawn later in the document, as if the shape covered them. The drawing is loaded again when the box is toggled.
+
+Sort paths shortens the way with the pen up: from the end of each path the pen goes on to the nearest free path end, and draws a path backwards if that is closer. Layers stay in their order, only the paths within a layer change places and numbers. It saves most on drawings whose paths lie scattered in the file. It is off at first, because the order can be on purpose, for example in a test drawing; the choice is remembered. It cannot be changed while the plotter moves.
 
 Start plot starts. If paths leave the sheet or the machine travel, they are amber on the board, the step says how many, and Start plot asks before plotting anyway. Stop (or Esc) stops after the current line and raises the pen. ⌂ moves the head to the origin. Trace drawing frame moves around the drawing with the pen up.
 

@@ -75,7 +75,6 @@ browser (idraw_web.html)  <-- HTTP/SSE -->  idraw_server.Session  -->  idraw_cor
 
 - Test drawings: drop an SVG into `extensions/tests/`, it shows up in the Speed step.
 - Placement: `preset()` builds the transform for the buttons in step 5, `place()` applies it, `align()` moves the drawing's box.
-- Path sorting: run `plot_optimizations.reorder` from `idraw_deps/idraw2_0internal` on the digest before `load_svg` builds the layers.
 
 ## Status
 
@@ -89,6 +88,7 @@ As of 2 October 2026. Working in the simulator:
 - plot time estimate that learns from the last real plot
 - preview with rulers and title block
 - hidden-line removal
+- path sorting for less pen-up travel
 - transport timeouts
 - a reload keeps the view
 - LAN access
@@ -100,7 +100,7 @@ Not verified on a device yet, the iDraw H A1 comes first:
 - behaviour after `$SLP`
 - `G92` after releasing the motors
 
-Not built: copies, laser, multiple devices, webhook, path sorting.
+Not built: copies, laser, multiple devices, webhook.
 
 ## License
 

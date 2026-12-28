@@ -1,4 +1,5 @@
 """Self-test for idraw_core: python3 test_idraw_core.py"""
+import math
 import threading
 
 import idraw_core as core
@@ -251,6 +252,35 @@ def test_rotate_and_align():
     assert core.bbox([core.Layer("%note", [[(0, 0), (1, 1)]], skip=True)]) is None
 
 
+def test_sort_paths():
+    import random
+    rnd = random.Random(1)
+    pt = lambda: (rnd.uniform(-50, 300), rnd.uniform(0, 200))
+    norm = lambda ps: sorted(min(tuple(p), tuple(p[::-1])) for p in ps)
+    for n in (2, 3, 40, 400):
+        paths = [[pt() for _ in range(rnd.randint(1, 4))] for _ in range(n)]
+        out = core.sort_paths(paths, (5000.0, 9000.0))       # a start far outside
+        assert norm(out) == norm(paths), n                   # same paths, some backwards
+        assert core._travel(out, (5000.0, 9000.0)) <= core._travel(paths, (5000.0, 9000.0)), n
+    # each step really takes the nearest end: compare with the plain search
+    got, pos, left = core.sort_paths(paths), (0.0, 0.0), list(paths)
+    for p in got:
+        near = min(math.dist(pos, q[e]) for q in left for e in (0, -1))
+        assert abs(math.dist(pos, p[0]) - near) < 1e-9
+        left.remove(p if p in left else p[::-1])
+        pos = p[-1]
+    line = [[(0, 0), (1, 0)], [(2, 0), (3, 0)]]
+    assert core.sort_paths(line) == line and core.sort_paths([]) == [] and core.sort_paths([[]]) == [[]]
+    same = [[(1, 1), (1, 1)]] * 3                            # no extent: no division by zero
+    assert core.sort_paths(same) == same
+    a = core.Layer("a", [[(0, 0), (1, 0)], [(9, 0), (10, 0)], [(2, 0), (3, 0)]])
+    b = core.Layer("b", [[(0, 5), (1, 5)], [(10, 5), (9, 5)]])
+    core.sort_layers([a, b], True)
+    assert [p[0][0] for p in a.paths] == [0, 2, 9] and [p[0][0] for p in b.paths] == [10, 1], (a.paths, b.paths)
+    core.sort_layers([a, b], False)
+    assert a.paths is a.source and [p[0][0] for p in b.paths] == [0, 10]
+
+
 if __name__ == "__main__":
     test_mapping_and_plot()
     test_dialects()
@@ -265,4 +295,5 @@ if __name__ == "__main__":
     test_load_svg_without_viewbox()
     test_place_and_tests()
     test_rotate_and_align()
+    test_sort_paths()
     print("ok")

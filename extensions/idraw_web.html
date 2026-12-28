@@ -308,9 +308,9 @@ function busyOff() {
 }
 $('busyDlg').addEventListener('cancel', e => e.preventDefault());   // Esc does not hide work in progress
 const SNAP_CMDS = ['set_paper', 'set_placement', 'set_layer', 'load_profile', 'set_unit', 'set_pos_mode', 'connect', 'disconnect', 'set_model',
-  'set_title_block', 'save_profile', 'reset', 'load_test', 'open_svg', 'set_hiding', 'set_transform', 'move_by', 'rotate', 'align'];   // as in idraw_server.py
+  'set_title_block', 'save_profile', 'reset', 'load_test', 'open_svg', 'set_hiding', 'set_sorting', 'set_transform', 'move_by', 'rotate', 'align'];   // as in idraw_server.py
 const busyTitle = (name, args) => name === 'load_test' || name === 'open_svg' ? 'Loading ' + (args.name || S.svg_name)
-  : name === 'set_hiding' ? (args.on ? 'Removing hidden lines' : 'Loading all lines') : 'Working';
+  : name === 'set_hiding' ? (args.on ? 'Removing hidden lines' : 'Loading all lines') : name === 'set_sorting' ? 'Sorting paths' : 'Working';
 async function cmd(name, args) {
   args = args || {};
   busyOn(busyTitle(name, args));
@@ -442,7 +442,7 @@ function renderPanel() {
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>
         ${adjustHtml()}
         ${st.origin_set ? '' : '<div class="msg">Origin not set. Go to step 2, or plot from the current position.</div>'}${outsideMsg()}`)
-      + grp('Layers', `<label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label>
+      + grp('Layers', `<div class="row"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label></div>
         <table class="layers"><tr><th>Plot</th><th>Pause before</th><th>Layer · paths</th></tr>${rows || '<tr><td colspan="3">No layers. Open an SVG with paths.</td></tr>'}</table>`)
       + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn danger" data-cmd="stop">Stop</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">⌂</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
         ${p ? `<div class="progress"><i id="pbar" style="width:${pct}%"></i></div><div class="mono body-small" id="ptxt">${progressText()}</div>` : ''}
@@ -504,6 +504,7 @@ function outsideMsg() {
 }
 function wireResume() {
   const hb = $('hiding'); if (hb) hb.onchange = () => cmd('set_hiding', {on: hb.checked});
+  const sb = $('sorting'); if (sb) sb.onchange = () => cmd('set_sorting', {on: sb.checked});
   const r = $('resumeAt'); if (!r) return;
   r.oninput = () => setPick(+r.value);
   const nf = $('pickN');

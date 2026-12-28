@@ -58,7 +58,17 @@ def open_svg():
     assert snap()["test_file"] == "" and layers()[0] == "1 Changed"
     assert cmd("set_hiding", on=True) == {"ok": True} and layers()[0] == "1 Changed"
     assert cmd("set_hiding", on=False) == {"ok": True}
+    cmd("load_test", name="A4-landscape-accuracy.svg")       # sorting
+    travel = lambda: idraw_server.core._travel([s["pts"] for s in snap()["strokes"]], (0, 0))
+    before, order = travel(), snap()["strokes"]
+    cmd("set_layer", index=0, pause=True)
+    assert cmd("set_sorting", on=True) == {"ok": True}
+    assert travel() < before / 5 and snap()["sorting"] and snap()["layers"][0]["pause"], (travel(), before)
+    assert idraw_server.core.load_settings()["sorting"] is True
+    assert cmd("set_sorting", on=False) == {"ok": True} and snap()["strokes"] == order
+    cmd("load_test", name="")
     assert cmd("connect", port="Simulation") == {"ok": True} and cmd("home") == {"ok": True}
+    assert "error" in cmd("set_sorting", on=True) and not snap()["sorting"]
     assert "error" in send("busy.svg", demo)                 # not while the machine moves
     wait_idle(base)
     httpd.shutdown()
