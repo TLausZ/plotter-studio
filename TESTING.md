@@ -12,7 +12,8 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 
 | Check | What it verifies |
 |---|---|
-| connect_and_home | disconnect, status chip, connect to Simulation, home, position 0/0, pen unknown |
+| nothing_is_silent_without_connection | without a connection every key, the console and every button that moves the machine show "Not connected"; the buttons are collected from the page, new ones are covered |
+| connect_and_home | disconnect, status chip, the "Not connected" window leaves step 1 free to click and closes on connecting, a held key logs once, connect to Simulation, home, position 0/0, pen unknown |
 | steps_fit_without_scrolling | each of the four steps fits the panel at 1280 × 690 |
 | keyboard_jog_and_pen | keys 2 and arrows move 10 mm, Space toggles the pen, home symbol returns to origin |
 | console | hand-typed line updates position and trace, history with arrow up, reference dialog fills the input |

@@ -87,7 +87,21 @@ def check_connect_and_home(page):
     page.click("#connBtn")                        # Disconnect
     expect(page.locator("#status")).to_have_text("disconnected")
     expect(page.locator("#penlbl")).to_have_text("pen ?")
+    pop = page.locator("#connPop")
+    tab(page, 1)
+    page.keyboard.press("ArrowRight")
+    expect(pop).to_be_visible()
+    lines = page.evaluate("() => $('log').textContent.length")
+    page.evaluate("async () => { for (let i = 0; i < 5; i++) await cmd('jog', {dx: 1, dy: 0}); }")   # a held key
+    assert page.evaluate("() => $('log').textContent.length") == lines
+    tab(page, 0)                                                # the message must not cover the step it points to
+    expect(pop).to_be_hidden()
     page.select_option("#port", "Simulation")
+    page.evaluate("() => notConnected()")
+    page.evaluate("() => cmd('connect', {port: 'Simulation'})")
+    expect(pop).to_be_hidden()                                  # answered
+    page.click("#connBtn")
+    expect(page.locator("#status")).to_have_text("disconnected")
     page.click("#connBtn")
     expect(page.locator("#status")).to_have_text("ready")
     click_cmd(page, "button[data-cmd=home]")
@@ -95,6 +109,49 @@ def check_connect_and_home(page):
     expect(page.locator("#status")).to_have_text("ready")
     expect(page.locator("#pos")).to_have_text("X 0.0  Y 0.0")
     expect(page.locator("#penlbl")).to_have_text("pen ?")   # home does not move the pen
+
+
+def check_nothing_is_silent_without_connection(page):
+    """Not connected: every key and every button that would move the machine says why nothing happens.
+    The buttons are collected from the page, so a new one is covered without touching this test."""
+    old = page.evaluate("() => S.pos_mode")
+    page.evaluate("() => cmd('disconnect')")
+    expect(page.locator("#status")).to_have_text("disconnected")
+    pop, tried = page.locator("#connPop"), set()
+
+    def says_so(what, act):
+        act()
+        try:
+            expect(pop).to_be_visible(timeout=3000)
+        except AssertionError:
+            raise AssertionError("no message without a connection: %s" % what)
+        page.evaluate("() => $('connPop').hidePopover()")
+        tried.add(what)
+
+    tab(page, 1)
+    for key in ("ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space", "Shift+ArrowUp", "Shift+ArrowDown"):
+        says_so(key, lambda: page.keyboard.press(key))
+    modes = page.evaluate("() => [...document.querySelectorAll('input[name=pm]')].map(b => b.value)")
+    assert len(modes) == 3, modes
+    for step, mode in [(1, m) for m in modes] + [(2, None), (3, None)]:
+        if mode:
+            page.evaluate("m => cmd('set_pos_mode', {mode: m})", mode)
+            page.wait_for_function("m => S.pos_mode === m", arg=mode)
+        tab(page, step)
+        buttons = page.locator("#panel [data-cmd]:enabled, #panel [data-move]:enabled")
+        for i in range(buttons.count()):
+            b = buttons.nth(i)
+            if b.is_visible():
+                says_so("step %d %s: %s" % (step + 1, mode or "", b.get_attribute("data-cmd") or "move " + b.get_attribute("data-move")), b.click)
+    page.fill("#cli", "$H")
+    says_so("console", lambda: page.press("#cli", "Enter"))
+    assert len(tried) > 20, tried
+    page.locator("#cli").blur()
+    page.evaluate("m => cmd('set_pos_mode', {mode: m})", old)
+    page.evaluate("() => cmd('connect', {port: 'Simulation'})")
+    expect(page.locator("#status")).to_have_text("ready")
+    page.evaluate("() => cmd('home')")
+    wait_idle(page)
 
 
 def check_steps_fit_without_scrolling(page):
@@ -1074,7 +1131,7 @@ def check_drag_drawing(page):
     page.wait_for_function("(x) => S.placement === '1:1' && Math.abs(S.content[0] - x) < 0.01", arg=c0[0])
 
 
-CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
+CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,

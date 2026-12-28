@@ -248,7 +248,9 @@ The line between board and log can be dragged to change their size; double-click
 
 ## Keyboard
 
-Keys work when no input field has focus.
+Keys work when no input field has focus. Without a connection they move nothing, and neither do the buttons; a small window under step 1 then says so.
+
+<img src="docs/ui/not-connected.png" alt="Steps, below 1 Connect the window: Not connected, Choose the port and click Connect in step 1 first." width="527">
 
 | Key | Action |
 |---|---|

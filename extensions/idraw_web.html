@@ -235,6 +235,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
 </header>
 <div id="sortPop" class="pop" popover></div>
 <div id="rangePop" class="pop" popover role="status"></div>
+<div id="connPop" class="pop" popover role="alert"><p>Not connected</p>Choose the port and click Connect in step 1 first.</div>
 <dialog id="delDlg" class="dialog">
   <h3>Delete this profile?</h3>
   <p><b id="delText"></b> with its heights, feed rates and pen width is removed for good. The profile Default is used afterwards.</p>
@@ -354,9 +355,16 @@ async function cmd(name, args) {
     const j = await r.json();
     // the server sends the snapshot before it answers, but on another connection: wait until it is drawn
     if (SNAP_CMDS.includes(name) && snaps === s0) await new Promise(res => { snapWait = res; setTimeout(res, 30000); });
+    if (j.error === 'Not connected.') { if (!notConnected()) return j; }   // a held key: one line in the log, not hundreds
     if (j.error) logLine('! ' + j.error);   // after the snapshot, which writes the log again
     return j;
   } finally { busyOff(); }
+}
+function notConnected() {   // under the step "1 Connect", which stays free to click; false if it is open already
+  const p = $('connPop'), r = document.querySelector('#steps li').getBoundingClientRect();
+  if (p.matches(':popover-open')) return false;
+  p.style.top = r.bottom + 4 + 'px'; p.style.left = r.left + 8 + 'px';
+  p.showPopover(); return true;
 }
 function connectEvents() {
   const es = new EventSource('/api/events');
@@ -425,6 +433,7 @@ function renderReadout() {
     const b = $(id); b.dataset.title ??= b.title;
     b.disabled = running(st); b.title = b.disabled ? LOCK_HINT : b.dataset.title;
   }
+  if (st.connected && $('connPop').matches(':popover-open')) $('connPop').hidePopover();
   const s = $('status'); s.textContent = st.status; s.className = 'chip ' + st.status;
   $('pos').textContent = 'X ' + toU(st.x) + '  Y ' + toU(st.y);
   const pen = $('penlbl');
@@ -891,7 +900,7 @@ document.addEventListener('keydown', e => {
   const t = e.target.tagName; if (t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA') return;
   const k = e.key;
   if (k === 'Escape') { cmd('stop'); return; }
-  if (!S || !S.state.connected) return;
+  if (!S) return;   // without a connection the server refuses, and cmd() says so
   if (e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { cmd('nudge_z', {delta: k === 'ArrowUp' ? -0.5 : 0.5}); e.preventDefault(); return; }
   const mv = {ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0]}[k];
   if (mv) { jog(mv[0], mv[1]); e.preventDefault(); return; }
