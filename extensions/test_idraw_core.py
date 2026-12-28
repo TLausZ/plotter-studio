@@ -332,7 +332,7 @@ def test_sort_paths():
     before, after = core.sort_gain([a, b])                   # 8 + 8 + 5.83 + 9 (0/0 to 0/5 via 3/0); 1 + 6 + 5 + 8
     assert abs(before - (8 + 8 + math.hypot(3, 5) + 9)) < 1e-9 and abs(after - 20) < 1e-9, (before, after)
     core.sort_layers([a, b], False)
-    assert core.sort_gain([a, b])[0] == core.sort_gain([a, b])[1]
+    assert core.sort_gain([a, b]) == [before, after]         # known without switching it on
     assert a.paths is a.source and [p[0][0] for p in b.paths] == [0, 10]
 
 

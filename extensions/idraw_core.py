@@ -270,6 +270,7 @@ class Layer:
         self.name = name
         self.paths = paths      # list of polylines [(x_mm, y_mm), ...]
         self.source = paths     # the same in document order; paths may be sorted (sort_layers)
+        self.sorted = None      # the order with less travel, filled by sort_layers
         self.pause = pause
         self.skip = skip
         self.number = number    # leading number in the layer name, e.g. 2 for "2 red"
@@ -606,18 +607,20 @@ def sort_paths(paths, start=(0.0, 0.0)):
 
 def sort_layers(layers, on):
     """Sort the paths within each layer, or put them back in document order. The layers keep their
-    order; each one starts where the one before it ends."""
+    order; each one starts where the one before it ends. Sorted once per layer, see sort_gain()."""
     pos = (0.0, 0.0)
     for lyr in layers:
-        lyr.paths = sort_paths(lyr.source, pos) if on else lyr.source
-        if lyr.paths and lyr.paths[-1] and not lyr.skip:
-            pos = lyr.paths[-1][-1]
+        if lyr.sorted is None:
+            lyr.sorted = sort_paths(lyr.source, pos)
+        if lyr.sorted and lyr.sorted[-1] and not lyr.skip:
+            pos = lyr.sorted[-1][-1]
+        lyr.paths = lyr.sorted if on else lyr.source
 
 
 def sort_gain(layers):
-    """Pen-up travel through the enabled layers in document order and as sorted, in mm of the drawing."""
+    """Pen-up travel through the enabled layers in document order and sorted, in mm of the drawing."""
     on = [lyr for lyr in layers if lyr.enabled]
-    return [_travel([p for lyr in on for p in getattr(lyr, k) if p], (0.0, 0.0)) for k in ("source", "paths")]
+    return [_travel([p for lyr in on for p in getattr(lyr, k) or [] if p], (0.0, 0.0)) for k in ("source", "sorted")]
 
 
 def estimate(strokes, profile, pen_s, start=(0.0, 0.0)):

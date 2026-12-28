@@ -789,7 +789,8 @@ def check_hidden_lines(page):
 
 def check_sort_paths(page):
     """Plot step: the checkbox orders the paths for less travel, the estimate drops, the setting
-    survives a reload, unticking brings the document's order back; a line tells what it saved."""
+    survives a reload, unticking brings the document's order back; the number beside it tells what it saves,
+    a click on it shows the travel."""
     tab(page, 3)
     select_cmd(page, "#testFile", "A4-landscape-accuracy.svg")
     page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
@@ -797,11 +798,21 @@ def check_sort_paths(page):
     first = page.evaluate("() => JSON.stringify(S.strokes)")
     before = page.evaluate("() => estimate().travel")
     expect(page.locator("#sorting")).not_to_be_checked()
+    expect(page.locator("#sortGain")).to_have_text("−3 min")   # known before it is switched on
+    page.click("#sortGain")
+    pop = page.locator("#sortPop")
+    expect(pop).to_be_visible()
+    expect(pop).to_contain_text("as in the file21.5 msorted0.5 m")
+    b, size = pop.bounding_box(), page.viewport_size
+    assert b["x"] >= 0 and b["x"] + b["width"] <= size["width"] and b["y"] + b["height"] <= size["height"], b
+    expect(page.locator("#sorting")).not_to_be_checked()     # the number does not switch
+    page.mouse.click(5, 5)                                   # a click beside it closes
+    expect(pop).to_be_hidden()
     page.check("#sorting")
     page.wait_for_function("t => S.sorting && estimate().travel < t / 3", arg=before)
-    expect(page.locator("#sortInfo")).to_have_text("Travel before 21.5 m, now 0.5 m: saves about 3 min")
+    expect(page.locator("#sortGain")).to_have_text("−3 min")
     over = page.evaluate("() => { const p = document.getElementById('panel'); return p.scrollHeight - p.clientHeight; }")
-    assert over <= 1, "the message makes the step overflow by %d px" % over
+    assert over <= 1, "the number makes the step overflow by %d px" % over
     page.reload()
     expect(page.locator("#steps li")).to_have_count(5)
     tab(page, 4)
@@ -811,13 +822,12 @@ def check_sort_paths(page):
     page.wait_for_function("() => S.svg_name === 'A4-landscape-pen-height.svg'")
     tab(page, 4)
     page.evaluate("() => { S.sort_gain = [1000, 995]; renderPanel(); }")
-    expect(page.locator("#sortInfo")).to_have_text("Already in a good order: 1.0 m travel, nothing to gain")
+    expect(page.locator("#sortGain")).to_have_text("no gain")
     tab(page, 3)
     select_cmd(page, "#testFile", "A4-landscape-accuracy.svg")
     page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
     tab(page, 4)
     page.uncheck("#sorting")
-    expect(page.locator("#sortInfo")).to_have_count(0)
     page.wait_for_function("s => !S.sorting && JSON.stringify(S.strokes) === s", arg=first)
     tab(page, 3)
     select_cmd(page, "#testFile", "")

@@ -137,7 +137,7 @@ details#adj{margin:2px 0 6px} details#adj summary{cursor:pointer;color:var(--md-
 .hdr p{margin:0 0 4px}
 .panel h2{font:500 12px/16px var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--md-on-surface-variant);margin:6px 0 6px}
 .panel p{margin:0 0 10px;color:var(--md-on-surface-variant)}
-.row{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:6px;flex-wrap:wrap} .row .row{margin-bottom:0}
 .card{background:var(--md-surface-container-lowest);border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:var(--e1)}
 .jog{display:grid;grid-template-columns:40px 40px 40px auto;grid-auto-columns:auto;grid-template-rows:40px 40px 40px;gap:4px;align-items:center;margin:2px 0 2px}
 .jog .extra{grid-row:1/4;grid-column:5;display:flex;flex-direction:column;gap:8px;align-items:flex-start;justify-content:center;padding-left:16px}
@@ -153,6 +153,9 @@ details#adj{margin:2px 0 6px} details#adj summary{cursor:pointer;color:var(--md-
 .layers td{font:400 14px/20px var(--f)}
 .progress{height:4px;border-radius:2px;background:var(--md-surface-container-highest);margin:16px 0 8px;position:relative;overflow:hidden}
 .progress i{position:absolute;left:0;top:0;bottom:0;background:var(--md-primary);border-radius:2px;width:0;transition:width .2s}
+.gain{font:400 12px/16px var(--f-mono);color:var(--md-on-surface-variant);background:none;border:0;padding:8px 4px;margin-left:-8px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.pop{position:fixed;inset:auto;margin:0;padding:12px 16px;border:1px solid var(--md-outline);border-radius:12px;background:#FFFFFF;color:var(--md-on-surface);box-shadow:0 2px 6px rgba(0,0,0,.2)}
+.pop p{margin:0 0 4px;font:500 12px/16px var(--f)} .pop dl{display:grid;grid-template-columns:auto auto;gap:2px 16px;margin:0;font:400 12px/16px var(--f-mono)} .pop dd{margin:0;text-align:right}
 .msg{padding:12px 16px;border-radius:12px;background:#FFFFFF;border-left:4px solid var(--md-amber);margin-bottom:16px}
 
 /* board: the drafting sheet stays as it is */
@@ -215,6 +218,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
   <button class="btn text" id="resetBtn" title="Back to the defaults">Reset</button>
   <button class="btn danger" id="stop" title="Stop after the current line (Esc)">Stop</button>
 </header>
+<div id="sortPop" class="pop" popover></div>
 <dialog id="outDlg" class="dialog">
   <h3>Plot outside the sheet?</h3>
   <p id="outText"></p>
@@ -457,7 +461,7 @@ function renderPanel() {
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>
         ${adjustHtml()}
         ${st.origin_set ? '' : '<div class="msg">Origin not set. Go to step 2, or plot from the current position.</div>'}${outsideMsg()}`)
-      + grp('Layers', `<div class="row"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label></div>${sortHtml()}
+      + grp('Layers', `<div class="row"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label>${sortHtml()}</div>
         <table class="layers"><tr><th>Plot</th><th>Pause before</th><th>Layer · paths</th></tr>${rows || '<tr><td colspan="3">No layers. Open an SVG with paths.</td></tr>'}</table>`)
       + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn danger" data-cmd="stop">Stop</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">⌂</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
         ${p ? `<div class="progress"><i id="pbar" style="width:${pct}%"></i></div><div class="mono body-small" id="ptxt">${progressText()}</div>` : ''}
@@ -465,6 +469,7 @@ function renderPanel() {
         <div class="row"><button class="btn icon-btn outlined" data-step="-1" aria-label="Previous path" title="Previous path; hold to run back">‹</button><input id="pickN" class="pickn mono" inputmode="numeric" value="${pickIdx() + 1}" aria-label="Path number" title="Path 1 to ${S.strokes.length}; Enter picks it"><button class="btn icon-btn outlined" data-step="1" aria-label="Next path" title="Next path; hold to run on">›</button><button class="btn outlined" id="resumeBtn" title="Plot from this path to the end; the paths before count as done">Resume from ${pickIdx() + 1}</button><button class="btn outlined" id="onlyBtn" title="Plot just this path, for a line the pen skipped">Plot this path</button></div>` : ''}
         ${st.status === 'plotting' ? `<div class="row"><button class="btn outlined" id="pauseBtn" data-cmd="pause" title="Lift the pen after the current path and wait" ${st.pausing ? 'disabled' : ''}>${st.pausing ? 'Pausing after this path' : 'Pause'}</button></div>` : ''}`);
   }
+  if ($('sortPop').matches(':popover-open')) $('sortPop').hidePopover();   // its button is replaced
   $('panel').innerHTML = h;
   if (running(st)) $('panel').querySelectorAll(LOCKED).forEach(e => { e.disabled = true; e.title = LOCK_HINT; });   // the next render frees them
   wirePanel();
@@ -499,14 +504,19 @@ function estimate() {
   return t;
 }
 const dur = s => { const m = Math.round(s / 60); return s < 59.5 ? `${Math.round(s)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };   // 48 s, 12 min, 3 h 48 min
-// what Sort paths changed: pen-up travel before and after, and the plot time that saves
+// what Sort paths saves, ticked or not: the time next to the box, the travel in a popover on click
 function sortHtml() {
-  if (!S.sort_gain || !S.strokes.length) return '';
-  const [a, b] = S.sort_gain, ft = S.unit === 'in', m = mm => (mm / (ft ? 304.8 : 1000)).toFixed(1), len = ft ? 'ft' : 'm';
-  const t = a - b < a * 0.01 || m(a) === m(b) ? `Already in a good order: ${m(b)} ${len} travel, nothing to gain`
-    : `Travel before ${m(a)} ${len}, now ${m(b)} ${len}: saves about ${dur((a - b) / S.state.profile.feed_travel * 60 * (S.time_factor || 1))}`;
-  return `<div class="body-small" id="sortInfo" style="color:var(--md-on-surface-variant)">${t}</div>`;
+  const [a, b] = S.sort_gain; if (!a) return '';
+  const none = a - b < a * 0.01, t = dur((a - b) / S.state.profile.feed_travel * 60 * (S.time_factor || 1));
+  const ft = S.unit === 'in', len = mm => (mm / (ft ? 304.8 : 1000)).toFixed(1) + (ft ? ' ft' : ' m');
+  $('sortPop').innerHTML = `<p>Travel with the pen up</p><dl><dt>as in the file</dt><dd>${len(a)}</dd><dt>sorted</dt><dd>${len(b)}</dd></dl>`;
+  return `<button class="gain" id="sortGain" popovertarget="sortPop" title="Travel with the pen up: ${len(a)} as in the file, ${len(b)} sorted">${none ? 'no gain' : '−' + t}</button>`;
 }
+$('sortPop').addEventListener('beforetoggle', e => {   // under the number, inside the window
+  const b = $('sortGain'); if (e.newState !== 'open' || !b) return;
+  const r = b.getBoundingClientRect(), p = $('sortPop').style;
+  p.top = r.bottom + 4 + 'px'; p.right = Math.max(8, innerWidth - r.right) + 'px';
+});
 function estimateHtml() {
   if (!S.strokes.length) return '';
   const t = estimate(), f = S.time_factor || 1;

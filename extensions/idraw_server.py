@@ -271,7 +271,7 @@ class Session:
                       + [{"name": self.tb_layer.name, "enabled": self.tb_corner != "off", "pause": self.tb_layer.pause,
                           "n": len(self.tb_layer.paths) if self.tb_corner != "off" else None}],   # Plot box = title block on/off
             "tb_corner": self.tb_corner, "hiding": self.hiding, "sorting": self.sorting,
-            "sort_gain": [d * self.cur_tf()["scale"] for d in core.sort_gain(self.layers)] if self.sorting else None,   # travel before, after
+            "sort_gain": [d * self.cur_tf()["scale"] for d in core.sort_gain(self.layers)],   # travel as in the file, sorted
             "pen_s": p.pen_seconds, "time_factor": self.settings.get("time_factor", {}).get(p.model),   # plot time estimate
             "test_files": self.test_files(), "test_file": self.test_file,
             "doc_name": os.path.basename(self.svg_path) if self.svg_path else "",
