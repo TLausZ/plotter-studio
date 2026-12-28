@@ -177,7 +177,7 @@ Roboto in the M3 type scale for the chrome: headline-medium for the step title, 
 
 Used in code, comments and conversation.
 
-- App bar: the top bar with the name, status chip, position readout with the unit as a small list, pen state, the Reset text button (opens the reset dialog: everything but the connection and the saved pen profiles back to the defaults) and the red Stop button (same as Esc).
+- App bar: the top bar with the name, status chip, position readout with the unit as a small list, pen state, Open SVG with an arrow for the list of test drawings, the Reset text button (opens the reset dialog: everything but the connection and the saved pen profiles back to the defaults) and the red Stop button (same as Esc).
 - Board: the green area on the left with the sheet, rulers, trace and title block. On it: the board tools (dark strip top-left: title block corner button, zoom slider) and the Sheet/Machine toggle top-right on the same kind of dark strip (inverted there: the selected segment is white with the check mark, the other one transparent with white text).
 - Splitter: the console's top edge, styled as an M3 bottom sheet drag handle (32 × 4 px pill, on-surface-variant at 40 %, full on hover, in a 20 px zone laid over the console's top edge, no extra band); drag resizes, double-click resets to the default (board 70 %), the height is remembered in the browser. Console minimum: two log lines plus the input line.
 - Console: below the board, a bottom sheet made of the log and, under a divider, the input line with the ? button that opens the command reference dialog.
@@ -193,7 +193,7 @@ Top app bar 56 px with the name on the left and, on the right, the status chip, 
 
 The board's view fits the sheet by default (rulers and a thin mat margin around it); the Machine toggle zooms out to the whole travel range. All board labels (rulers, title block, machine label, pen cross) are sized in screen pixels and converted to millimetres at render time, so they stay legible at every zoom.
 
-Under 900 px the layout stacks: board first at 60 vw height, then the step panel, then the log, and every button grows to 44 px.
+Under 900 px the layout stacks: the app bar stays on top while scrolling, board first at 60 vw height, then the step panel, then the log, and every button grows to 44 px.
 
 ## Elevation & Depth
 
@@ -209,7 +209,7 @@ App bar: name, status chip whose container follows the state (ink outline when r
 
 Primary tabs: five, numbered, active one in primary with a 3 px indicator; a tick after the number when the step's physical result is verified.
 
-Text fields: outlined, 56 px, label floating in the outline, unit as a suffix; selects share the same outline. Buttons: filled (ink) for the one main action of a step, white outlined for everything else, text for dialog actions, error for Stop. Icon buttons for jogging.
+Text fields: outlined, 56 px, label floating in the outline, unit as a suffix; selects share the same outline. Buttons: filled (ink) for the one main action of a step, white outlined for everything else, text for dialog actions, error for Stop, which exists once, in the app bar. Icon buttons for jogging.
 
 Segmented buttons: placement with the M3 check mark; the jog step without it, short numbers in one flat row with the unit once behind. Steppers (− value +) for the pen heights, one control per value. A setting that is rarely changed gets a list, one that changes often stays one click. Checkboxes and radios use the platform control tinted with primary.
 

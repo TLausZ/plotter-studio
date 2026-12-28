@@ -66,7 +66,7 @@ MODELS = {  # travel in mm (x, y)
     "GRBL plotter A4": (300, 210), "GRBL plotter A3": (430, 297),
     "GRBL plotter A2": (594, 432), "GRBL plotter A1": (864, 594),
 }
-TESTED = {"iDraw A1"}   # the only model this extension has been run on; all others are untested
+TESTED = set()          # models that have plotted on a real machine; add one after the checklist in TESTING.md
 
 
 def dialect(model):
@@ -76,7 +76,8 @@ def dialect(model):
 
 
 def model_label(model):
-    return model if model in TESTED else model + " (untested)"
+    """Marks the untested ones, as soon as there is a tested one to tell them from."""
+    return model if model in TESTED or not TESTED else model + " (untested)"
 
 
 # EBB (AxiDraw): 2032 steps per inch in high resolution (16x microstepping), servo pulse range
@@ -793,7 +794,7 @@ class Plotter:
         self.transport = transport
         self.log("Connected to %s: %s" % (transport.name, version))
         if self.model not in TESTED:
-            self.log("%s is untested: verify axis directions and the pen with small moves first." % self.model)
+            self.log("%s has not been run on a real plotter yet: verify axis directions and the pen with small moves first." % self.model)
         if self.dialect == "ebb":
             self._send("EM,1,1")  # motors on, 16x microstepping
             self.log("Pen heights are servo percent (0-100) on this model, higher = up.")

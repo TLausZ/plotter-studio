@@ -38,9 +38,11 @@ The start file takes the same options when it is run from a terminal.
 
 ## Open a drawing
 
-<img src="docs/ui/open-svg.png" alt="Open SVG button in the app bar" width="106">
+<img src="docs/ui/open-svg.png" alt="Open SVG button in the app bar with the arrow for the test drawings" width="137">
 
 Open SVG in the app bar loads an SVG file from any drawing program, also from the iPad. The board then shows the whole sheet. After a change to the drawing, save it and open the same file again; the zoom stays where it was. The file needs a page size in mm or inches. Convert text to paths before saving; text and images are left out.
+
+The arrow at Open SVG opens a list of test drawings. A test drawing replaces your document with a calibration sheet from the `tests/` folder; [Test drawings](#test-drawings) below shows each one and what it is for. The first entry, under Document, brings your document back. Your own SVGs dropped into `tests/` appear in the list too. While a drawing loads, or hidden lines are removed, a dialog with a spinner shows what is going on and how many seconds it has taken so far.
 
 A file that cannot be read leaves the current drawing in place, and the log says why. While the plotter moves, no file can be opened.
 
@@ -50,7 +52,7 @@ The board on the left shows the sheet, the drawing and the carriage. Below it is
 
 The app bar at the top shows the status (ready, moving, plotting, paused), the position with the unit (click it to choose mm, cm or in), the pen state, Open SVG, Reset and a red Stop.
 
-<img src="docs/ui/app-bar.png" alt="App bar: status Ready, position X 0.0 Y 0.0 with the unit list at mm, pen up, Open SVG, Reset, red Stop" width="582">
+<img src="docs/ui/app-bar.png" alt="App bar: status Ready, position X 0.0 Y 0.0 with the unit list at mm, pen up, Open SVG, Reset, red Stop" width="612">
 
 ## The five steps
 
@@ -58,17 +60,13 @@ The app bar at the top shows the status (ready, moving, plotting, paused), the p
 
 ### Connect
 
-Choose the port and click Connect. "Simulation" is always in the list. Choose your plotter in Model; the choice is remembered. Models other than the iDraw A1 are marked "(untested)": their commands were written from the vendors' code and have not run on a device yet.
+Choose the port and click Connect. "Simulation" is always in the list. Choose your plotter in Model; the choice is remembered. No model has plotted on a real machine yet, the page says so below the list; start with small moves.
 
-<img src="docs/ui/model-dropdown.png" alt="Model list opened: iDraw A4 to A0, iDraw V3 and MiniKit, AxiDraw models and GRBL plotters, all but iDraw A1 marked untested" width="360">
-
-Home moves the carriage to the reference corner and sets the origin there. After homing, the software knows the travel range of the machine and draws it on the board.
-
-<img src="docs/manual-connect.png" alt="Connect step: port Simulation, model iDraw A1, Home button" width="420">
+<img src="docs/manual-connect.png" alt="Connect step: port Simulation, model iDraw A4, Home button" width="420">
 
 ### Paper
 
-Tape the sheet to the table. Choose the format and orientation, or "Custom" and type width and height, then Apply. Same as drawing takes size and orientation from the page of the open drawing. Opening another drawing does not change the sheet by itself.
+Tape the sheet to the table. Choose the format and orientation, or "Custom", which adds fields for width and height; type them, then Apply. Same as drawing takes size and orientation from the page of the open drawing. Opening another drawing does not change the sheet by itself.
 
 <img src="docs/ui/paper-same.png" alt="Same as drawing button" width="151">
 
@@ -95,10 +93,6 @@ Heights, feed rates and line width form a profile. Type a name under "Save as" a
 ### Speed
 
 Feed rates for drawing and travel, in mm/min. Line width is the width you measured on paper; it is printed in the title block. Save profile stores the values in the current profile.
-
-Test drawing replaces your document with a calibration sheet from the `tests/` folder; [Test drawings](#test-drawings) below shows each one and what it is for. The first entry, under Document, brings your document back. Plot it from step 5. Your own SVGs dropped into `tests/` appear in the list too. While a drawing loads, or hidden lines are removed, a dialog with a spinner shows what is going on and how many seconds it has taken so far.
-
-<img src="docs/ui/test-drawing-dropdown.png" alt="Test drawing list opened: under Document idraw_demo.svg, under Test drawings the nine files from the tests folder" width="420">
 
 ### Plot
 
@@ -128,7 +122,7 @@ Sort paths shortens the way with the pen up: from the end of each path the pen g
 
 Start plot starts. If paths leave the sheet or the machine travel, they are amber on the board, the step says how many, and Start plot asks before plotting anyway. Stop (or Esc) stops after the current line and raises the pen. ⌂ moves the head to the origin. Trace drawing frame moves around the drawing with the pen up.
 
-<img src="docs/ui/run.png" alt="Run row: Start plot, Stop, the origin button ⌂, Trace drawing frame and the estimate of about 2 minutes" width="479">
+<img src="docs/ui/run.png" alt="Run row: Start plot, the origin button ⌂, Trace drawing frame and the estimate of about 2 minutes" width="479">
 
 While the plot runs, a Pause button stands below the progress. The pen finishes the current path, lifts and waits, for example to clean the pen or to straighten the sheet. A dialog then offers Continue and Stop. A long path takes its time, and the button reads "Pausing after this path" until it is done. Stop is the faster way to halt: it takes effect after the current line. Resume from N then goes on with the interrupted path, from its start.
 
@@ -160,7 +154,7 @@ In the animation the stress test drawing runs in the simulator: plot, zoom in, s
 
 ## Test drawings
 
-The files in `extensions/tests/`, offered under Test drawing in step 4. A test drawing replaces your document until you pick your document again; placement, layers, the path picker and the plot work as with your own drawing. The four A4 landscape patterns come from code, `tests/make_test_svgs.py` writes them.
+The files in `extensions/tests/`, offered in the list at the arrow of Open SVG. A test drawing replaces your document until you pick your document again; placement, layers, the path picker and the plot work as with your own drawing. The four A4 landscape patterns come from code, `tests/make_test_svgs.py` writes them.
 
 ### A4-landscape-line-width.svg
 

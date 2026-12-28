@@ -54,7 +54,7 @@ extensions/
   idraw_server.py            local HTTP server
   idraw_web.html             the web UI in one file
   idraw_demo.svg             example with three layers
-  tests/                     test drawings for the Speed step
+  tests/                     test drawings, in the list at Open SVG
   test_idraw_*.py            tests
   idraw2_0*, idraw_deps/     the original iDraw 2.0 plugin by UUNA TEK, unchanged, and its dependencies
 ```
@@ -73,7 +73,7 @@ browser (idraw_web.html)  <-- HTTP/SSE -->  idraw_server.Session  -->  idraw_cor
 
 ## Adding features
 
-- Test drawings: drop an SVG into `extensions/tests/`, it shows up in the Speed step.
+- Test drawings: drop an SVG into `extensions/tests/`, it shows up in the list at Open SVG.
 - Placement: `preset()` builds the transform for the buttons in step 5, `place()` applies it, `align()` moves the drawing's box.
 
 ## Status

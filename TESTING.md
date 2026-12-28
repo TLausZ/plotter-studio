@@ -17,7 +17,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | keyboard_jog_and_pen | keys 2 and arrows move 10 mm, Space toggles the pen, home symbol returns to origin |
 | console | hand-typed line updates position and trace, history with arrow up, reference dialog fills the input |
 | paper_and_title_block | format and orientation appear in the title block |
-| paper_fields_and_orientation | width/height fields and sheet rectangle follow format and orientation; Custom keeps the fields |
+| paper_fields_and_orientation | the size and the sheet rectangle follow format and orientation; only Custom has fields for width and height, starting from the size before |
 | paper_same_as_drawing | Same as drawing takes format and orientation from the drawing's page, also turned by 90°; an unknown size becomes Custom; opening a drawing alone leaves the paper |
 | pen_height_steps | − and + change a pen height by 0.5 mm, a typed value is taken, both heights stand in one row |
 | units | cm in readout and title block, back to mm |
@@ -29,15 +29,16 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | plot_with_pause | plot runs, pause dialog before the `!` layer, continue, finished with all strokes done (drawing plus title block) |
 | pause_button | Pause while plotting waits after the current path with the pen up; the dialog survives a reload; Continue draws the rest; the button is there only while plotting |
 | locked_while_plotting | Placement, layers, paper, test drawing, model, Open SVG, Reset and the corner button are disabled while a plot runs or waits, and free afterwards |
+| narrow_layout | at 820 px: board, steps, log in this order, the app bar with Stop stays on top while scrolling |
 | stop_with_escape | Esc stops a running plot, pen up, status ready |
 | stop_button | the red Stop in the app bar stops a running plot like Esc |
-| test_drawing_dropdown | Speed step: the dropdown has the groups Document (the document) and Test drawings; a file from tests/ replaces the document and clears trace, done marks and progress; the first entry brings the document back |
+| test_drawing_dropdown | The list at the arrow of Open SVG has the groups Document (the document) and Test drawings; a file from tests/ replaces the document and clears trace, done marks and progress; the first entry brings the document back |
 | open_svg | Open SVG in the app bar: a picked file replaces the document, the same file picked again brings its changes, a broken file leaves the drawing and writes the error to the log; another drawing is shown whole, the same file again keeps the zoom; the app bar fits at 1280 px |
 | outside_sheet_warning | A4 drawing at 1:1 on a 148 × 105 sheet: amber paths, notice in the Plot step, Start plot opens the confirm dialog, Cancel starts nothing, Plot anyway starts |
 | travel_trace_during_plot | a plot clears the manual trace, leaves dotted travel segments only, the next plot starts with an empty trace |
 | model_dropdown | Untested models carry the label and the hint; after a reconnect an AxiDraw model sends EBB commands, no G-code. |
 | resume_from_path | After a stop the Run group shows a slider and Resume from N; the plot continues from there and finishes. |
-| path_picker | Without a stop first the Run group offers the picker at path 1; over a path the board shows the crosshair, a click picks it (thick, the paths before done), a click on the empty mat keeps the pick and drops the crosshair, Plot this path draws just that path, the head stays at its end and the picker moves on to the next; ⌂ next to Stop goes to the origin. |
+| path_picker | Without a stop first the Run group offers the picker at path 1; over a path the board shows the crosshair, a click picks it (thick, the paths before done), a click on the empty mat keeps the pick and drops the crosshair, Plot this path draws just that path, the head stays at its end and the picker moves on to the next; ⌂ next to Start plot goes to the origin. |
 | path_stepping | The number field picks a path (Enter; beyond the last means the last), ‹ and › step one path per click and stop at the first, held down they run on and stop when released; Resume from N follows. |
 | large_drawing | Stress test: the engraving with 31'550 paths from tests/ loads and is drawn within 10 s with the busy dialog open meanwhile and closed afterwards, a click on the board picks a path; no plot (the 40× simulator outruns the page). |
 | plot_estimate | The time estimate next to Trace drawing frame equals `idraw_core.estimate` on the same paths and shows it with its parts in the hover text; a measured time factor for the model scales it. |

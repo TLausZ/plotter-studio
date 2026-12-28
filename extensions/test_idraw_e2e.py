@@ -279,15 +279,15 @@ def check_title_block_switches(page):
 def check_paper_fields_and_orientation(page):
     tab(page, 1)
     select_cmd(page, "#fmt", "A5")
-    expect(page.locator("#pw")).to_have_value("210.0")
-    expect(page.locator("#ph")).to_have_value("148.0")
+    expect(page.locator("#paperSize")).to_have_text("210 × 148 mm")
+    expect(page.locator("#pw, #ph, #paperApply")).to_have_count(0)   # only Custom has fields
     expect(page.locator("#preview rect[fill='var(--paper)']").first).to_have_attribute("width", "210")
     select_cmd(page, "#orient", "portrait")
-    expect(page.locator("#pw")).to_have_value("148.0")
-    expect(page.locator("#ph")).to_have_value("210.0")
+    expect(page.locator("#paperSize")).to_have_text("148 × 210 mm")
     expect(page.locator("#preview rect[fill='var(--paper)']").first).to_have_attribute("height", "210")
     select_cmd(page, "#fmt", "Custom")
-    wait_paper(page, "Custom", 148, 210)   # panel re-rendered
+    wait_paper(page, "Custom", 148, 210)   # panel re-rendered, starts from the size before
+    expect(page.locator("#pw")).to_have_value("148.0")
     page.fill("#pw", "300")
     page.fill("#ph", "200")
     page.click("#paperApply")
@@ -407,8 +407,8 @@ def check_locked_while_plotting(page):
     """What changes the drawing is disabled while a plot runs or waits, in every step, and free afterwards."""
     tab(page, 4)
     ids = {4: ["#hiding", "#sorting", "button[data-pl=fit]", "#panel input[data-k=enabled] >> nth=0"],
-           3: ["#testFile"], 1: ["#fmt", "#orient", "#pw", "#paperApply", "#paperSame"], 0: ["#model"]}
-    header = ["#openBtn", "#resetBtn", "#tbpos"]
+           1: ["#fmt", "#orient", "#paperSame"], 0: ["#model"]}
+    header = ["#openBtn", "#testFile", "#resetBtn", "#tbpos"]
     click_cmd(page, "button[data-cmd=plot]")
     expect(page.locator("#overlay")).to_have_class(re.compile("show"), timeout=60000)   # waits before layer 2
     for i, sels in ids.items():
@@ -425,6 +425,22 @@ def check_locked_while_plotting(page):
         tab(page, i)
         for s in sels:
             expect(page.locator(s)).to_be_enabled()
+
+
+def check_narrow_layout(page):
+    """iPad upright: board, steps, log from top to bottom, and the app bar with Stop stays on top."""
+    size = page.viewport_size
+    page.set_viewport_size({"width": 820, "height": 1180})
+    tab(page, 4)
+    y = lambda s: page.locator(s).bounding_box()["y"]
+    assert y("#preview") < y("#steps") < y("#panel") < y("#log"), [y(s) for s in ("#preview", "#steps", "#panel", "#log")]
+    page.evaluate("() => $('cli').scrollIntoView()")
+    assert page.evaluate("() => scrollY + document.body.scrollTop") > 100 and abs(y("header")) < 1, y("header")
+    box = page.locator("header").bounding_box()
+    assert box["width"] <= 820 and page.evaluate("() => { const h = document.querySelector('header'); return h.scrollWidth <= h.clientWidth; }")
+    expect(page.locator("#stop")).to_be_in_viewport()
+    page.evaluate("() => scrollTo(0, 0)")
+    page.set_viewport_size(size)
 
 
 def check_reset_button(page):
@@ -608,9 +624,9 @@ def check_model_dropdown(page):
     tab(page, 0)
     before = page.locator("#model").input_value()
     expect(page.locator("#model option[value='iDraw A1']")).to_have_text("iDraw A1")
-    expect(page.locator("#model option[value='AxiDraw V3/A4']")).to_have_text("AxiDraw V3/A4 (untested)")
+    expect(page.locator("#model option[value='AxiDraw V3/A4']")).to_have_text(idraw_core.model_label("AxiDraw V3/A4"))
     select_cmd(page, "#model", "AxiDraw V3/A4")
-    expect(page.locator("#panel")).to_contain_text("Only the iDraw A1 has been tested")
+    expect(page.locator("#panel")).to_contain_text("This model has not been run on a real plotter yet")
     page.click("#connBtn")                    # reconnect: the dialect is set up on connect
     expect(page.locator("#connBtn")).to_have_text("Connect")
     page.click("#connBtn")
@@ -625,7 +641,8 @@ def check_model_dropdown(page):
     assert "$H" not in after and "G1 " not in after, after
     tab(page, 0)
     select_cmd(page, "#model", "iDraw A1")
-    expect(page.locator("#panel")).not_to_contain_text("Only the iDraw A1 has been tested")
+    hint = expect(page.locator("#panel"))                     # gone once the model is in TESTED
+    (hint.not_to_contain_text if "iDraw A1" in idraw_core.TESTED else hint.to_contain_text)("has not been run on a real plotter")
     select_cmd(page, "#model", before)
 
 
@@ -678,7 +695,7 @@ def check_path_picker(page):
     expect(page.locator("#strokes path.sel")).to_have_count(0)
     expect(page.locator("#pickN")).to_have_value("7")
     assert page.evaluate("() => Math.hypot(S.state.x, S.state.y)") > 1   # stays at the end of the path
-    click_cmd(page, "#panel button[aria-label='Go to origin']")  # ⌂ after Stop goes to the origin
+    click_cmd(page, "#panel button[aria-label='Go to origin']")  # ⌂ after Start plot goes to the origin
     wait_idle(page)
     assert page.evaluate("() => Math.hypot(S.state.x, S.state.y)") < 1e-6
 
@@ -924,7 +941,7 @@ def check_drag_drawing(page):
 CHECKS = [check_connect_and_home, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps,
           check_splitter, check_zoom_and_pan, check_title_block_corner, check_title_block_switches, check_reset_button,
-          check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
+          check_plot_with_pause, check_pause_button, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_view_survives_reload, check_hidden_lines, check_sort_paths, check_placement_adjust, check_drag_drawing]
 

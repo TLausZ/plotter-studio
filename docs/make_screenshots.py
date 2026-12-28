@@ -22,11 +22,11 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     zoom), sheet-machine, splitter, command-reference,
     reset-dialog. The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
-    model-dropdown, test-drawing-dropdown, estimate-tooltip, path-number-tooltip, console-log (log and
+    estimate-tooltip, path-number-tooltip, console-log (log and
     input line after a stopped plot), title-block (zoomed in on the board). Take them again
     with Shift-Cmd-4 on a Retina screen when these controls change.
 
-docs/manual-paper.png and docs/manual-pen.png are made here too. The other pictures (manual-connect, manual-steps) are cut from single
+docs/manual-connect.png, manual-paper.png and manual-pen.png are made here too. manual-steps.png is cut from single
 steps of the panel and are not made by this script.
 """
 import glob
@@ -153,7 +153,7 @@ def ui_crops(page):
     expect(page.locator("#penlbl")).to_have_text("pen up")
 
     shot("app-bar", clip=around([page.locator("#status").bounding_box(), page.locator("#stop").bounding_box()]))
-    shot("open-svg", page.locator("#openBtn"))
+    shot("open-svg", page.locator("#openGroup"))
     shot("board-tools", page.locator(".board .tools"))
     shot("sheet-machine", page.locator("#fitseg"))
     sp = page.locator("#splitter").bounding_box()
@@ -183,8 +183,10 @@ def ui_crops(page):
     shot("run", group("Run").locator(".row").first)
 
     tab(page, 1)
+    tab(page, 0)
+    shot("../manual-connect", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#connBtn", "#model", "#panel .grp:last-child")], pad=6))
     tab(page, 2)
-    shot("../manual-pen", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#profSave", "#panel .hint")], pad=16))
+    shot("../manual-pen", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#profSave", "#panel .hint")], pad=6))
     tab(page, 1)
     shot("paper-same", page.locator("#paperSame"))
     shot("../manual-paper", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#fmt", "#orient", "#panel .hint")], pad=16))

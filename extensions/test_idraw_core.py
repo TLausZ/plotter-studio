@@ -80,7 +80,11 @@ def test_dialects():
     p.home()
     p.goto(10, 20)
     assert t.lines[:2] == ["$H", "G92 X0 Y0"] and t.lines[-1].startswith("G1 X10.000 Y20.000"), t.lines
+    keep, core.TESTED = core.TESTED, set()
+    assert core.model_label("iDraw A4") == "iDraw A4"        # nothing tested yet: the hint says it, no label on every line
+    core.TESTED = {"iDraw A1"}
     assert core.model_label("iDraw A1") == "iDraw A1" and core.model_label("iDraw A4").endswith("(untested)")
+    core.TESTED = keep
 
 
 def test_resume_from():

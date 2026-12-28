@@ -63,6 +63,13 @@ button,input,select{font:inherit;color:inherit}
 .icon-btn{width:40px;height:40px;padding:0;border-radius:20px;font-size:19px}
 .icon-btn.tonal{background:var(--md-surface-container-lowest);color:var(--md-on-surface);border:1px solid var(--md-outline)}
 
+/* a button with a list behind an arrow */
+.combo{display:inline-flex} .combo .btn{border-radius:20px 0 0 20px;padding-right:14px}
+.combo select{width:36px;border:1px solid var(--md-outline);border-left:0;border-radius:0 20px 20px 0;color:transparent;cursor:pointer;appearance:none;-webkit-appearance:none;
+  background:linear-gradient(45deg,transparent 50%,var(--md-primary) 50%) 11px 50%/5px 5px no-repeat,linear-gradient(135deg,var(--md-primary) 50%,transparent 50%) 16px 50%/5px 5px no-repeat}
+.combo select:hover{background-color:var(--md-surface-container)} .combo select:focus-visible{outline:2px solid var(--md-primary)} .combo select:disabled{opacity:.38;cursor:default}
+.combo option,.combo optgroup{color:var(--md-on-surface)}
+
 /* segmented buttons */
 .seg{display:inline-flex}
 .seg .btn{border:1px solid var(--md-outline);border-radius:0;padding:0 16px;color:var(--md-on-surface);margin-left:-1px}
@@ -200,9 +207,11 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
 @media (max-width: 900px){
   body{overflow:auto;height:auto}
   .split{display:flex;flex-direction:column}
-  .board{flex:0 0 60vw}
+  .boardwrap{display:contents}                 /* board, steps, log: the console leaves its place under the board */
+  .board{flex:0 0 60vw !important;order:1} .side{order:2} .console{order:3;flex:0 0 260px} .splitter{display:none}
   .side{border-left:0} .panel{overflow:visible}
-  header{padding:0 16px} .brand span{display:none}
+  header{padding:0 16px;position:sticky;top:0;z-index:5}   /* Stop stays in reach */
+  .brand span{display:none}
   .btn,.jog .sizes .btn,.stepper .tf input{height:44px}
   .tabs li{min-width:0;padding:0 8px}
 }
@@ -217,7 +226,7 @@ dialog.busy{outline:0;width:auto;min-width:360px;max-width:560px;align-items:cen
     <span class="at"><span id="pos" class="mono">X — Y —</span><select id="unit" title="Unit" aria-label="Unit"><option>mm</option><option>cm</option><option>in</option></select></span>
     <span id="penlbl" class="pen">pen ?</span>
   </div>
-  <button class="btn outlined" id="openBtn" title="Open a drawing, or the same file again after a change">Open SVG</button>
+  <div class="combo" id="openGroup"><button class="btn outlined" id="openBtn" title="Open a drawing, or the same file again after a change">Open SVG</button><select id="testFile" title="Test drawings" aria-label="Test drawings"></select></div>
   <input type="file" id="openFile" accept=".svg,image/svg+xml" aria-label="SVG file" hidden>
   <button class="btn text" id="resetBtn" title="Back to the defaults">Reset</button>
   <button class="btn danger" id="stop" title="Stop after the current line (Esc)">Stop</button>
@@ -368,6 +377,7 @@ function logLine(t) {
 function renderAll() {
   $('log').textContent = S.log.join('\n') + '\n'; $('log').scrollTop = 1e9;
   $('unit').value = S.unit;
+  $('testFile').innerHTML = `<optgroup label="Document">${opt(['', S.doc_name || '(none)'], S.test_file)}</optgroup><optgroup label="Test drawings">${S.test_files.map(f => opt(f, S.test_file)).join('')}</optgroup>`;
   renderSteps(); renderPanel(); renderReadout(); renderPreview();
   renderPause();
 }
@@ -384,12 +394,12 @@ function renderSteps() {
   $('steps').querySelectorAll('li').forEach(li => li.onclick = () => showStep(+li.dataset.i));
 }
 // what changes the drawing is locked while a plot runs or waits, as PLOT_LOCKED in idraw_server.py
-const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#testFile,#fmt,#orient,#pw,#ph,#paperApply,#paperSame,#model';
+const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#fmt,#orient,#pw,#ph,#paperApply,#paperSame,#model';
 const running = st => st.status === 'plotting' || st.status === 'paused';
 const LOCK_HINT = 'Locked while plotting';
 function renderReadout() {
   const st = S.state;
-  for (const id of ['openBtn', 'resetBtn', 'tbpos']) {
+  for (const id of ['openBtn', 'testFile', 'resetBtn', 'tbpos']) {
     const b = $(id); b.dataset.title ??= b.title;
     b.disabled = running(st); b.title = b.disabled ? LOCK_HINT : b.dataset.title;
   }
@@ -432,15 +442,15 @@ function renderPanel() {
       + grp('Machine', `<div class="row">${sel('port', 'Port', S.ports, cur, 'grow', st.connected ? 'disabled' : '')}
         <button class="btn ${st.connected ? 'outlined' : 'filled'}" data-cmd="${st.connected ? 'disconnect' : 'connect'}" id="connBtn">${st.connected ? 'Disconnect' : 'Connect'}</button></div>
         <div class="row">${sel('model', 'Model', S.models, st.model)}</div>
-        ${st.model.startsWith('iDraw A1') ? '' : '<p>Only the iDraw A1 has been tested. Other models follow the vendors\' code but have not been run on a device: check axis directions and pen heights with small moves first.</p>'}`)
+        ${S.tested.includes(st.model) ? '' : '<p>This model has not been run on a real plotter yet. Check axis directions and pen heights with small moves first.</p>'}`)
       + grp('Reference', `<div class="row"><button class="btn filled" data-cmd="home" ${st.connected ? '' : 'disabled'}>Home</button></div>
         <p>Home moves the carriage to the reference corner and sets the origin there. After that the software knows the travel range.</p>`);
   } else if (step === 1) {
     const fmts = Object.keys(S.formats).concat(['Custom']);
     h = hdr('Paper', 'Tape the sheet to the table. Choose its size and tell the software where its top-left corner is.')
       + grp('Sheet', `<div class="row">${sel('fmt', 'Format', fmts, S.paper_name)}${sel('orient', 'Orientation', ['landscape', 'portrait'], S.orient, 'w', '')}</div>
-        <div class="row">${tf('pw', 'Width', toU(S.paper[0]), {suffix: u()})}${tf('ph', 'Height', toU(S.paper[1]), {suffix: u()})}<button class="btn outlined" id="paperApply">Apply</button></div>
-        <div class="row"><button class="btn outlined" id="paperSame" title="Take size and orientation from the page of the open drawing" ${S.svg_name === '(no SVG)' ? 'disabled' : ''}>Same as drawing</button></div>`)
+        ${S.paper_name === 'Custom' ? `<div class="row">${tf('pw', 'Width', toU(S.paper[0]), {suffix: u()})}${tf('ph', 'Height', toU(S.paper[1]), {suffix: u()})}<button class="btn outlined" id="paperApply">Apply</button></div>` : ''}
+        <div class="row"><button class="btn outlined" id="paperSame" title="Take size and orientation from the page of the open drawing" ${S.svg_name === '(no SVG)' ? 'disabled' : ''}>Same as drawing</button>${S.paper_name === 'Custom' ? '' : `<span class="mono body-small" id="paperSize" style="color:var(--md-on-surface-variant)">${size(S.paper)}</span>`}</div>`)
       + grp('Paper position', `<label class="radio"><input type="radio" name="pm" value="corner" ${S.pos_mode === 'corner' ? 'checked' : ''}>Against the stop corner (origin = home)</label>
         <label class="radio"><input type="radio" name="pm" value="jog" ${S.pos_mode === 'jog' ? 'checked' : ''}>Jog the pen to the paper corner</label>
         <label class="radio"><input type="radio" name="pm" value="hand" ${S.pos_mode === 'hand' ? 'checked' : ''}>Push the carriage to the corner by hand</label>`)
@@ -455,8 +465,6 @@ function renderPanel() {
     h = hdr('Speed', '')
       + grp('Feed rates', `<div class="row">${tf('feed_draw', 'Drawing', pr.feed_draw, {cls: 'grow', suffix: 'mm/min'})}${tf('feed_travel', 'Travel', pr.feed_travel, {cls: 'grow', suffix: 'mm/min'})}</div>
         <div class="row">${tf('line_width', 'Line width, measured', pr.line_width, {cls: 'grow', suffix: 'mm'})}<button class="btn outlined" id="profSave2">Save profile</button></div>`)
-      + grp('Test drawing', `<div class="row">${sel('testFile', 'Drawing', [{group: 'Document', options: [['', S.doc_name || '(none)']]}, {group: 'Test drawings', options: S.test_files}], S.test_file)}</div>
-        <p>Pick a calibration sheet from the tests folder to plot it instead of your document; the first entry brings the document back. Plot it from step 5.</p>`)
       + grp('Move carriage', jogHtml(), 'wide');
   } else {
     const rows = S.layers.map((l, i) => `<tr><td><input type="checkbox" data-layer="${i}" data-k="enabled" ${l.enabled ? 'checked' : ''} aria-label="Plot layer ${l.name}"></td>
@@ -468,7 +476,7 @@ function renderPanel() {
         ${st.origin_set ? '' : '<div class="msg">Origin not set. Go to step 2, or plot from the current position.</div>'}${outsideMsg()}`)
       + grp('Layers', `<div class="row"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label>${sortHtml()}</div>
         <table class="layers"><tr><th>Plot</th><th>Pause before</th><th>Layer · paths</th></tr>${rows || '<tr><td colspan="3">No layers. Open an SVG with paths.</td></tr>'}</table>`)
-      + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn danger" data-cmd="stop">Stop</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">⌂</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
+      + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">⌂</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
         ${p ? `<div class="progress"><i id="pbar" style="width:${pct}%"></i></div><div class="mono body-small" id="ptxt">${progressText()}</div>` : ''}
         ${S.strokes.length && st.status !== 'plotting' && st.status !== 'paused' ? `<input type="range" id="resumeAt" min="0" max="${S.strokes.length - 1}" value="${pickIdx()}" aria-label="Path" title="Click a path on the board or drag the slider">
         <div class="row"><button class="btn icon-btn outlined" data-step="-1" aria-label="Previous path" title="Previous path; hold to run back">‹</button><input id="pickN" class="pickn mono" inputmode="numeric" value="${pickIdx() + 1}" aria-label="Path number" title="Path 1 to ${S.strokes.length}; Enter picks it"><button class="btn icon-btn outlined" data-step="1" aria-label="Next path" title="Next path; hold to run on">›</button><button class="btn outlined" id="resumeBtn" title="Plot from this path to the end; the paths before count as done">Resume from ${pickIdx() + 1}</button><button class="btn outlined" id="onlyBtn" title="Plot just this path, for a line the pen skipped">Plot this path</button></div>` : ''}
@@ -615,8 +623,7 @@ function wirePanel() {
   on('plS', 'change', e => cmd('set_transform', {scale: parseFloat(e.target.value) / 100}));
   on('plR', 'change', e => cmd('set_transform', {rot: parseFloat(e.target.value)}));   // the server rounds to 15°
   on('plM', 'change', e => { const v = fromU(e.target.value); if (v >= 0) alignMargin = v; renderPanel(); });
-  on('testFile', 'change', () => cmd('load_test', {name: $('testFile').value}));
-  on('fmt', 'change', applyPaper); on('orient', 'change', applyPaper); on('paperApply', 'click', () => applyPaper(true)); on('paperSame', 'click', paperFromDrawing);
+  on('fmt', 'change', applyPaper); on('orient', 'change', applyPaper); on('paperApply', 'click', applyPaper); on('paperSame', 'click', paperFromDrawing);
   on('prof', 'change', e => cmd('load_profile', {name: e.target.value}));
   on('profSave', 'click', () => { pushProfileFields(); cmd('save_profile', {name: $('profName').value}); });
   on('profSave2', 'click', () => { pushProfileFields(); cmd('save_profile', {}); });
@@ -635,13 +642,13 @@ function renderPosBox() {
     <p>Release, push the carriage with the pen tip onto the paper corner, then set the origin. The travel range is unknown afterwards; the machine frame is hidden.</p>`;
   wirePanel.wireCmds(box);
 }
-function applyPaper(custom) {
+function applyPaper() {
   const name = $('fmt').value, orient = $('orient').value;
   let w, h;
-  if (name === 'Custom' || custom === true) { w = fromU($('pw').value); h = fromU($('ph').value); }
+  if (name === 'Custom') [w, h] = $('pw') ? [fromU($('pw').value), fromU($('ph').value)] : S.paper;   // just chosen: starts from the present size
   else { [w, h] = S.formats[name]; if (orient === 'portrait') [w, h] = [h, w]; }
   if (!(w > 0 && h > 0)) return;
-  cmd('set_paper', {w, h, name: custom === true ? 'Custom' : name, orient});
+  cmd('set_paper', {w, h, name, orient});
 }
 function paperFromDrawing() {   // the drawing's page, as it lies on the sheet; Custom if no format is within 0.5 mm
   let [w, h] = S.page; if (S.tf.rot % 180 === 90) [w, h] = [h, w];
@@ -736,6 +743,7 @@ const REF = [
 // reset: server settings back to the defaults, browser storage cleared, page reloaded
 $('outCancel').onclick = () => $('outDlg').close();
 $('outGo').onclick = () => { $('outDlg').close(); cmd('plot'); };
+$('testFile').onchange = e => { e.target.blur(); cmd('load_test', {name: e.target.value}); };
 $('openBtn').onclick = () => { $('openBtn').blur(); $('openFile').click(); };   // no focus left: Space moves the pen
 $('openFile').onchange = () => {
   const f = $('openFile').files[0]; if (!f) return;
