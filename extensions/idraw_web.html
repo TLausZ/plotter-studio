@@ -457,7 +457,7 @@ function renderPanel() {
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>
         ${adjustHtml()}
         ${st.origin_set ? '' : '<div class="msg">Origin not set. Go to step 2, or plot from the current position.</div>'}${outsideMsg()}`)
-      + grp('Layers', `<div class="row"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label></div>
+      + grp('Layers', `<div class="row"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label></div>${sortHtml()}
         <table class="layers"><tr><th>Plot</th><th>Pause before</th><th>Layer · paths</th></tr>${rows || '<tr><td colspan="3">No layers. Open an SVG with paths.</td></tr>'}</table>`)
       + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn danger" data-cmd="stop">Stop</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">⌂</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
         ${p ? `<div class="progress"><i id="pbar" style="width:${pct}%"></i></div><div class="mono body-small" id="ptxt">${progressText()}</div>` : ''}
@@ -499,6 +499,14 @@ function estimate() {
   return t;
 }
 const dur = s => { const m = Math.round(s / 60); return s < 59.5 ? `${Math.round(s)} s` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`; };   // 48 s, 12 min, 3 h 48 min
+// what Sort paths changed: pen-up travel before and after, and the plot time that saves
+function sortHtml() {
+  if (!S.sort_gain || !S.strokes.length) return '';
+  const [a, b] = S.sort_gain, ft = S.unit === 'in', m = mm => (mm / (ft ? 304.8 : 1000)).toFixed(1), len = ft ? 'ft' : 'm';
+  const t = a - b < a * 0.01 || m(a) === m(b) ? `Already in a good order: ${m(b)} ${len} travel, nothing to gain`
+    : `Travel before ${m(a)} ${len}, now ${m(b)} ${len}: saves about ${dur((a - b) / S.state.profile.feed_travel * 60 * (S.time_factor || 1))}`;
+  return `<div class="body-small" id="sortInfo" style="color:var(--md-on-surface-variant)">${t}</div>`;
+}
 function estimateHtml() {
   if (!S.strokes.length) return '';
   const t = estimate(), f = S.time_factor || 1;

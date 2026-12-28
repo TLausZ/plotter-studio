@@ -614,6 +614,12 @@ def sort_layers(layers, on):
             pos = lyr.paths[-1][-1]
 
 
+def sort_gain(layers):
+    """Pen-up travel through the enabled layers in document order and as sorted, in mm of the drawing."""
+    on = [lyr for lyr in layers if lyr.enabled]
+    return [_travel([p for lyr in on for p in getattr(lyr, k) if p], (0.0, 0.0)) for k in ("source", "paths")]
+
+
 def estimate(strokes, profile, pen_s, start=(0.0, 0.0)):
     """Plot time in seconds as the moves are sent, without acceleration or serial overhead:
     {"draw", "travel", "pen", "total"}. strokes as for Plotter.plot_strokes; travel runs from start

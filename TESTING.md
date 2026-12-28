@@ -42,7 +42,7 @@ Browser, `python3 test_idraw_e2e.py`: starts the server with the simulator (40×
 | plot_estimate | The time estimate next to Trace drawing frame equals `idraw_core.estimate` on the same paths and shows it with its parts in the hover text; a measured time factor for the model scales it. |
 | view_survives_reload | A reload keeps step 5, zoom 4× with the same viewBox, Machine and the open placement details; a reload during a plot comes back to step 5 with the plot running. |
 | hidden_lines | The checkbox in the Plot step reloads the drawing with lines behind fills split; the setting survives a reload. |
-| sort_paths | The checkbox in the Plot step orders the paths for less travel and lowers the estimate; the setting survives a reload; unticking brings the document's order back. |
+| sort_paths | The checkbox in the Plot step orders the paths for less travel and lowers the estimate; a line shows the travel before and after and the time saved, or that there is nothing to gain; the setting survives a reload; unticking brings the document's order back. |
 | placement_adjust | Position, scale, rotation: rotate by 90°, a preset keeps the rotation, 15° steps and the angle field (rounded to 15°), align right to a 10 mm margin, X field, scale 50 % halves the width, back to 1:1. |
 | drag_drawing | With Position, scale, rotation open, dragging the drawing on the board moves it by the dragged distance; 1:1 brings it back. |
 

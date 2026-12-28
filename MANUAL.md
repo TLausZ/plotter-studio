@@ -122,7 +122,9 @@ The dialog before a paused layer:
 
 Hide lines behind filled shapes drops the parts of lines that lie behind a filled shape drawn later in the document, as if the shape covered them. The drawing is loaded again when the box is toggled.
 
-Sort paths shortens the way with the pen up: from the end of each path the pen goes on to the nearest free path end, and draws a path backwards if that is closer. Layers stay in their order, only the paths within a layer change places and numbers. It saves most on drawings whose paths lie scattered in the file. It is off at first, because the order can be on purpose, for example in a test drawing; the choice is remembered. It cannot be changed while the plotter moves.
+Sort paths shortens the way with the pen up: from the end of each path the pen goes on to the nearest free path end, and draws a path backwards if that is closer. Layers stay in their order, only the paths within a layer change places and numbers. It saves most on drawings whose paths lie scattered in the file. A line below the box shows the travel before and after and the time that saves, or says that the drawing was already in a good order. It is off at first, because the order can be on purpose, for example in a test drawing; the choice is remembered. It cannot be changed while the plotter moves.
+
+<img src="docs/ui/sort-result.png" alt="Sort paths ticked, below it: Travel before 21.5 m, now 0.5 m: saves about 3 min" width="495">
 
 Start plot starts. If paths leave the sheet or the machine travel, they are amber on the board, the step says how many, and Start plot asks before plotting anyway. Stop (or Esc) stops after the current line and raises the pen. ⌂ moves the head to the origin. Trace drawing frame moves around the drawing with the pen up.
 

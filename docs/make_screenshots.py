@@ -17,7 +17,7 @@ docs/tests/<name>.png (MANUAL.md, "Test drawings"):
 docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element):
     Crops of single elements at device scale 2, on the demo drawing, A4 landscape, 1:1, iDraw A4,
     connected and homed: app-bar (status to Stop), open-svg, paper-same, placement (Position, scale, rotation unfolded),
-    layers, run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
+    layers, sort-result (Sort paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     pause (the button while plotting), pause-dialog (before "!2 Detail red"), board-tools (corner button and
     zoom), sheet-machine, splitter, command-reference,
     reset-dialog. The MANUAL.md width of each is half its pixel width.
@@ -169,6 +169,18 @@ def ui_crops(page):
     shot("placement", page.locator("#adj"))
     page.click("#adj summary")
     shot("layers", group("Layers"))
+    tab(page, 3)
+    select(page, "#testFile", "A4-landscape-accuracy.svg")
+    tab(page, 4)
+    page.check("#sorting")
+    page.wait_for_selector("#sortInfo")
+    shot("sort-result", clip=around([page.locator(s).bounding_box() for s in ("#hiding", "#sortInfo")]))
+    page.uncheck("#sorting")
+    page.wait_for_function("() => !S.sorting")
+    tab(page, 3)
+    select(page, "#testFile", "")
+    page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
+    tab(page, 4)
     shot("run", group("Run").locator(".row").first)
 
     tab(page, 1)

@@ -789,7 +789,7 @@ def check_hidden_lines(page):
 
 def check_sort_paths(page):
     """Plot step: the checkbox orders the paths for less travel, the estimate drops, the setting
-    survives a reload, unticking brings the document's order back."""
+    survives a reload, unticking brings the document's order back; a line tells what it saved."""
     tab(page, 3)
     select_cmd(page, "#testFile", "A4-landscape-accuracy.svg")
     page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
@@ -799,11 +799,25 @@ def check_sort_paths(page):
     expect(page.locator("#sorting")).not_to_be_checked()
     page.check("#sorting")
     page.wait_for_function("t => S.sorting && estimate().travel < t / 3", arg=before)
+    expect(page.locator("#sortInfo")).to_have_text("Travel before 21.5 m, now 0.5 m: saves about 3 min")
+    over = page.evaluate("() => { const p = document.getElementById('panel'); return p.scrollHeight - p.clientHeight; }")
+    assert over <= 1, "the message makes the step overflow by %d px" % over
     page.reload()
     expect(page.locator("#steps li")).to_have_count(5)
     tab(page, 4)
     expect(page.locator("#sorting")).to_be_checked()
+    tab(page, 3)
+    select_cmd(page, "#testFile", "A4-landscape-pen-height.svg")
+    page.wait_for_function("() => S.svg_name === 'A4-landscape-pen-height.svg'")
+    tab(page, 4)
+    page.evaluate("() => { S.sort_gain = [1000, 995]; renderPanel(); }")
+    expect(page.locator("#sortInfo")).to_have_text("Already in a good order: 1.0 m travel, nothing to gain")
+    tab(page, 3)
+    select_cmd(page, "#testFile", "A4-landscape-accuracy.svg")
+    page.wait_for_function("() => S.svg_name === 'A4-landscape-accuracy.svg'")
+    tab(page, 4)
     page.uncheck("#sorting")
+    expect(page.locator("#sortInfo")).to_have_count(0)
     page.wait_for_function("s => !S.sorting && JSON.stringify(S.strokes) === s", arg=first)
     tab(page, 3)
     select_cmd(page, "#testFile", "")
