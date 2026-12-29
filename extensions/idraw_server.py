@@ -34,6 +34,7 @@ delete_plotter(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|ne
 open_svg(name, data: the file in base64; replaces the document, a file that cannot be read changes nothing).
     plot takes an optional "start" (stroke index) to resume or replot from that path, and an
     optional "end" (stroke index to stop before; start + 1 plots only that path, without layer pauses).
+    home gives the rest of a plot the origin of its first part; after a new connection start and end need that first.
     set_joining(on): paths of a layer that follow each other with a gap up to the pen width become one.
     set_sorting(on): paths within each layer in the order with less pen-up travel, or as in the document.
     Commands that change the drawing are refused while a plot runs or is paused (PLOT_LOCKED), and all that move the machine;
@@ -46,7 +47,9 @@ open_svg(name, data: the file in base64; replaces the document, a file that cann
 Session keeps what the UI needs beyond the Plotter: the loaded SVG (page, layers),
 paper, placement, unit, profiles. Everything moving the machine goes through
 Session.run(), i.e. the plotter's worker thread. Settings persist in
-idraw_interactive_settings.json (see idraw_core).
+idraw_interactive_settings.json (see idraw_core). Beside it, with .svg and .plot
+behind the same name, are the drawing and how far its plot is, for the next start
+(see keep() and restore()).
 """
 
 import base64

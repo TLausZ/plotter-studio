@@ -6,18 +6,28 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 - Hardware test on the plotter (iDraw A1): work through the checklist in TESTING.md.
 - Try the start files on Windows and Linux; they were written on a Mac.
-- Known problems: `python3 test_idraw_known.py` in `extensions/` lists them, with what happens now.
 - Test realtime commands (`!`, `~`, `?` during a move, `$J=`); if they work, make Stop immediate.
 
 ## Ideas
 
 - AxiDraw and plain GRBL dialects exist but were never run on a board: needs an owner to test axis signs, EBB step scale, servo range and the GRBL handshake.
 
-- Tablet: test on the iPad and optimise touch handling (splitter hit area ~24 px, `touch-action: none` on splitter, board and zoom slider, maybe pinch zoom).
+- Tablet: test on the iPad (also the sounds) and optimise touch handling (splitter hit area ~24 px, `touch-action: none` on splitter, board and zoom slider, maybe pinch zoom).
 - Watercolor and brush setup wizard: guides through placing paint wells and brushes, dipping and rinsing positions.
 
 ## Done
 
+- 29 Dec 2026: after a new start the drawing, its place on the sheet and the progress of its plot are back, also when the program was killed. Home brings back the origin of the plot and Resume goes on in the same place; the same after a pulled cable.
+- 29 Dec 2026: fixed: after connecting without Home, the first move of a plotter that had stayed on went to a place counted from its last origin instead of the distance asked for.
+- 29 Dec 2026: fixed: a test stroke or Plot this path moved the progress of a stopped plot, and Resume went on in the wrong place.
+- 29 Dec 2026: the title block is off for new users, and Start plot without a drawing says so instead of plotting the title block alone.
+- 29 Dec 2026: on a touch screen everything that is tapped is 44 px, across as well as upright.
+- 29 Dec 2026: Tab reaches the four steps, the mouse wheel zooms, and an SVG file can be dropped on the page.
+- 29 Dec 2026: a window says when Plotter Studio does not answer; before, a click on Stop did nothing and said nothing.
+- 29 Dec 2026: the tab shows how the plot goes, and a pause, the end and an error sound.
+- 29 Dec 2026: SVG files: style sheets count, shapes that cannot be seen hide nothing, a file without a size is read as in a browser, and step 4 says which text and images are left out.
+- 29 Dec 2026: the time left counts travel and pen moves.
+- 29 Dec 2026: the fonts of the page are in the project folder; it asks no other server.
 - 29 Dec 2026: start files for Windows and Linux. A second start opens the page of the Plotter Studio that runs, on every system; `--lan` prints the address the iPad needs (before, on some computers, 127.0.0.1).
 - 29 Dec 2026: plotters of your own: + beside the models adds one with its name, travel and board, the bin deletes it.
 - 29 Dec 2026: Connect compares the board with the chosen model and offers the models it can be; after a failed connection nothing counts as connected.

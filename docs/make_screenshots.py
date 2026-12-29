@@ -4,7 +4,7 @@ Needs Playwright (see TESTING.md). Runs the server with the simulator and an emp
 so the user's settings are not touched. Window 1440 x 900 at device scale 2, i.e. 2880 x 1800 px.
 
 docs/manual-resume.png (MANUAL.md, end of "Plot"):
-    The path picker after a stop. Demo drawing idraw_demo.svg, paper A4 landscape, placement 1:1,
+    The path picker after a stop. Demo drawing idraw_demo.svg with the title block, paper A4 landscape, placement 1:1,
     pause before "!2 Detail red" switched off. The plot is stopped at about path 60, then the
     curve (path 5) is clicked on the board: drawn thick, paths 1 to 4 done, the field shows 5,
     the buttons read "Resume from 5" and "Plot this path".
@@ -20,7 +20,8 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     layers, sort-result and join-result (Sort paths, Join paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     stop (the app bar while plotting), pause (the button while plotting), pause-dialog (before "!2 Detail red"), follow (on, at 3x), board-tools (corner button and
     zoom), title-block, sheet-machine, machine-unknown (after Release motors), status-busy, error, not-connected, splitter, command-reference,
-    hiding-progress, reset-dialog; for step 1 no-plotter (the hint), own-plotter (the window behind +), own-row (Model with a
+    hiding-progress, reset-dialog, server-gone, drop (an SVG file held over the board), step-focus (Tab on a step), left-out (a file
+    without a size, with text and an image); for step 1 rest (a plot that was cut off), no-plotter (the hint), own-plotter (the window behind +), own-row (Model with a
     plotter of one's own) and which-plotter (the board is of another kind); pen-percent (the heights of an AxiDraw).
     The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
@@ -30,6 +31,7 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
 
 docs/manual-steps.png, manual-connect.png, manual-paper.png and manual-pen.png are made here too.
 """
+import base64
 import glob
 import os
 import sys
@@ -81,6 +83,7 @@ def manual_resume(page):
     tab(page, 2)
     select(page, "#testFile", "")
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
+    page.evaluate("() => cmd('set_title_block', {corner: 'br'})")
     tab(page, 3)
     page.click("button[data-pl='1:1']")
     page.locator("#panel tr", has_text="!2 Detail red").locator("input[data-k=pause]").uncheck()
@@ -97,6 +100,7 @@ def manual_resume(page):
     page.mouse.move(1000, 880)
     page.wait_for_timeout(300)
     page.screenshot(path=os.path.join(HERE, "manual-resume.png"))
+    page.evaluate("() => cmd('reset')")                           # the title block is off again
 
 
 def test_drawings(browser):
@@ -162,12 +166,17 @@ def ui_crops(page):
     shot("sheet-machine", page.locator("#fitseg"))
     sp = page.locator("#splitter").bounding_box()
     shot("splitter", clip={"x": sp["x"] + sp["width"] / 2 - 140, "y": sp["y"] - 24, "width": 280, "height": 64})
+    page.evaluate("() => document.querySelector('.board').classList.add('drop')")
+    b = page.locator(".board").bounding_box()
+    shot("drop", clip={"x": b["x"], "y": b["y"] + b["height"] - 200, "width": 360, "height": 200})
+    page.evaluate("() => document.querySelector('.board').classList.remove('drop')")
     select(page, "#testFile", "A4-landscape-pen-height.svg")       # nothing in the corner of the title block
-    page.wait_for_function("() => S.svg_name === 'A4-landscape-pen-height.svg'")
+    page.evaluate("() => cmd('set_title_block', {corner: 'br'})")
+    page.wait_for_function("() => S.svg_name === 'A4-landscape-pen-height.svg' && S.tb_corner === 'br'")
     page.evaluate("""() => { trace.length = 0; zoomIdx = 5; renderPreview(); const v = $('preview').viewBox.baseVal, [a, z] = [S.tb_boxes[0], S.tb_boxes.at(-1)];
         panX += (a[1] + a[3] / 2) - (v.x + v.width / 2); panY += (a[2] + z[2] + z[4]) / 2 - (v.y + v.height / 2); renderPreview(); }""")
     shot("title-block", clip=around([page.locator(".tbrow").first.bounding_box(), page.locator(".tbrow").last.bounding_box()]))
-    page.evaluate("() => { fitView(); renderPreview(); }")
+    page.evaluate("() => { fitView(); renderPreview(); cmd('set_title_block', {corner: 'off'}); }")
     select(page, "#testFile", "")
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
     page.click("#refBtn")
@@ -177,6 +186,9 @@ def ui_crops(page):
     page.wait_for_timeout(300)                                   # the bar slides
     shot("hiding-progress", clip=dialog("#busyDlg"))
     page.evaluate("() => busyOff()")
+    page.evaluate("() => serverGone()")
+    shot("server-gone", clip=around([page.locator("#errPop").bounding_box()]))
+    page.evaluate("() => serverBack()")
     page.click("#resetBtn")
     shot("reset-dialog", clip=dialog("#resetDlg"))
     page.click("#resetCancel")
@@ -204,6 +216,10 @@ def ui_crops(page):
     tab(page, 1)
     tab(page, 0)
     shot("../manual-steps", page.locator("#steps"))
+    page.locator("#steps button").nth(1).focus()
+    page.keyboard.press("Tab")                                    # the ring shows only after a key
+    shot("step-focus", page.locator("#steps"))
+    page.evaluate("() => document.activeElement.blur()")
     shot("../manual-connect", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#connBtn", "#model", "#panel .grp:last-child")], pad=6))
     tab(page, 2)
     shot("../manual-pen", clip=around([page.locator(s).bounding_box() for s in ("#panel h1", "#profSave", "#panel .hint")], pad=6))
@@ -257,6 +273,7 @@ def ui_crops(page):
     shot("not-connected", clip=around([page.locator(s).bounding_box() for s in ("#steps", "#connPop")]))
     page.evaluate("() => $('connPop').hidePopover()")
     tab(page, 0)
+    shot("rest", group("Reference"))                              # stopped at the pause above, disconnected since
     page.evaluate("() => { S.sim = false; renderPanel(); }")      # as without --sim and with nothing plugged in
     shot("no-plotter", clip=around([page.locator(s).bounding_box() for s in ("#port", "#connBtn", "#panel p:has-text('No plotter found')")]))
     page.click("#ownAdd")
@@ -274,6 +291,13 @@ def ui_crops(page):
     select(page, "#model", "AxiDraw V3/A4")
     tab(page, 2)
     shot("pen-percent", group("Heights"))
+    poster = b'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 794 1123"><path stroke="#000" d="M99 99h600"/>
+        <text x="99" y="300">Plotter</text><text x="99" y="400">Studio</text><image href="photo.jpg" width="99" height="99"/></svg>'''
+    page.evaluate("data => cmd('open_svg', {name: 'poster.svg', data})", base64.b64encode(poster).decode())
+    page.wait_for_function("() => S.svg_name === 'poster.svg'")
+    tab(page, 3)
+    boxes = page.locator("#panel .msg")
+    shot("left-out", clip=around([boxes.nth(i).bounding_box() for i in (0, 1)], pad=4))
 
 
 def main():
