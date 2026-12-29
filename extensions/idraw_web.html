@@ -5,12 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light">
 <title>Plotter Studio</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&family=Barlow:wght@400;500&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
 <style>
 /* Material Design 3 components (m3.material.io) on the drafting palette: light neutral
    panel, ink black as primary, white controls, red for pen down and Stop, blue for pen up,
    amber for paused and the origin. Single light scheme by choice. */
+/* the fonts lie beside this file: the page needs no internet. Latin letters only, others come from the system */
+@font-face{font-family:"Roboto";src:url(fonts/roboto.woff2);font-weight:100 900;font-display:swap}
+@font-face{font-family:"Roboto Mono";src:url(fonts/roboto-mono.woff2);font-weight:100 700;font-display:swap}
+@font-face{font-family:"Barlow";src:url(fonts/barlow.woff2);font-display:swap}
+@font-face{font-family:"IBM Plex Mono";src:url(fonts/ibm-plex-mono.woff2);font-display:swap}
 :root{
   --md-primary:#1B1B1B; --md-on-primary:#FFFFFF; --md-primary-container:#E2E4DD; --md-on-primary-container:#1B1B1B;
   --md-secondary:#5C5F58; --md-on-secondary:#FFFFFF; --md-secondary-container:#E2E4DD; --md-on-secondary-container:#1B1B1B;

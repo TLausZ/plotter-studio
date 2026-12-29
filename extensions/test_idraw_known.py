@@ -157,20 +157,6 @@ def check_steps_by_keyboard(page):
     assert soon(lambda: page.evaluate("() => step") == 3), "Enter does not open step 4"
 
 
-def check_page_without_internet(page):
-    """The page works in a workshop without internet, also if the server of the fonts never answers."""
-    held, ctx = [], page.context.browser.new_context()
-    try:
-        ctx.route(lambda url: not url.startswith(page.url), lambda r: held.append(r))
-        p = ctx.new_page()
-        p.goto(page.url, wait_until="commit")
-        assert soon(lambda: p.evaluate("() => typeof S !== 'undefined' && !!S"), 5), "nothing for 5 s, waiting for " + held[0].request.url[:28]
-    finally:
-        for r in held:
-            r.abort()
-        ctx.close()
-
-
 def check_server_gone(page):
     """A click on Stop that does not get through is said, not only written to the console of the browser."""
     page.route("**/api/cmd", lambda r: r.abort("connectionrefused"))

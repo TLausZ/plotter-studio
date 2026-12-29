@@ -12,6 +12,7 @@ options, a second start opens the page of the Plotter Studio that is running.
 
 HTTP interface (all JSON, used by idraw_web.html; usable by other clients too):
     GET  /               the page
+    GET  /fonts/<name>   its fonts
     GET  /api/snapshot   full state: plotter state, settings, layers, strokes, log
     GET  /api/ports      the serial ports now, and the one to start with
     GET  /api/events     server-sent events; kinds: snapshot, state, log, progress,
@@ -76,6 +77,7 @@ import idraw_core as core
 HERE = os.path.dirname(os.path.abspath(__file__))
 TB_CYCLE = ("br", "bl", "tl", "tr")   # title block corners in the order of the corner button
 HTML_FILE = os.path.join(HERE, "idraw_web.html")
+FONTS = os.path.join(HERE, "fonts")
 # commands that change the paths or their order: refused while a plot runs or waits, because board,
 # progress and resume count the paths as they were at the start. LOCKED in idraw_web.html matches.
 PLOT_LOCKED = {"set_paper", "set_placement", "set_transform", "move_by", "rotate", "align", "set_layer", "set_hiding",
@@ -814,6 +816,15 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass  # the browser closed the connection (reload, closed tab); nobody left to answer
 
+    def _file(self, path, kind, *headers):
+        with open(path, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        for header in (("Content-Type", kind), ("Content-Length", str(len(body)))) + headers:
+            self.send_header(*header)
+        self.end_headers()
+        self.wfile.write(body)
+
     def _json(self, obj, code=200):
         body = json.dumps(obj).encode("utf-8")
         self.send_response(code)
@@ -837,13 +848,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         s = self.session
         if self.path in ("/", "/index.html"):
-            with open(HTML_FILE, "rb") as f:
-                body = f.read()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._file(HTML_FILE, "text/html; charset=utf-8")
+        elif self.path.startswith("/fonts/") and self.path[7:] in os.listdir(FONTS):    # by its name in there, no other path
+            self._file(os.path.join(FONTS, self.path[7:]), "font/woff2", ("Cache-Control", "max-age=86400"))
         elif self.path == "/api/snapshot":
             self._json(s.snapshot())
         elif self.path == "/api/ports":

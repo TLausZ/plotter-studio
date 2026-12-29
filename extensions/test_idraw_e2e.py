@@ -115,6 +115,23 @@ def check_connect_and_home(page):
     expect(page.locator("#penlbl")).to_have_text("pen ?")   # home does not move the pen
 
 
+def check_page_without_internet(page):
+    """Nothing comes from outside, so the page also opens in a workshop without internet; its four fonts load."""
+    ctx, outside = page.context.browser.new_context(), []
+    try:
+        ctx.route(lambda url: not url.startswith(page.url), lambda r: (outside.append(r.request.url), r.abort()))
+        p = ctx.new_page()
+        p.goto(page.url)
+        for i in range(4):
+            tab(p, i)
+        fonts = p.evaluate("""() => Promise.all(['500 14px Roboto', '14px "Roboto Mono"', '14px Barlow', '14px "IBM Plex Mono"']
+            .map(async f => (await document.fonts.load(f)).map(face => face.status).join()))""")
+        assert fonts == ["loaded"] * 4, fonts
+        assert not outside, outside
+    finally:
+        ctx.close()
+
+
 def check_nothing_is_silent_without_connection(page):
     """Not connected: every key and every button that would move the machine says why nothing happens.
     The buttons are collected from the page, so a new one is covered without touching this test."""
@@ -1855,7 +1872,7 @@ def check_names_are_text(page):
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
 
 
-CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_damaged_settings, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
+CHECKS = [check_connect_and_home, check_page_without_internet, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_damaged_settings, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
