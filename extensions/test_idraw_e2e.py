@@ -1582,6 +1582,12 @@ def check_rest_after_a_new_start(page):
     expect(hint).to_be_hidden()
     expect(page.locator("#pos")).to_have_text("X -30.0  Y -20.0")
     expect(page.locator("#steps li").nth(1)).to_have_class(re.compile("done"))       # the paper is where it was
+    tab(page, 1)
+    page.locator("input[value=corner]").check()
+    page.get_by_text("Origin = home", exact=True).click()                            # unless somebody says it lies elsewhere now
+    expect(page.locator("#pos")).to_have_text("X 0.0  Y 0.0")
+    page.locator("input[value=jog]").check()
+    wait_idle(page)
     tab(page, 3)
     expect(page.locator("#panel .msg")).to_have_count(0)
     expect(page.locator("#resumeBtn")).to_have_text("Resume from %d" % (done + 1))

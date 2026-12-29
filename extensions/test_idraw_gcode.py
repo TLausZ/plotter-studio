@@ -493,7 +493,7 @@ def test_rest_after_a_new_start():
             s = idraw_server.Session(sim=True)
             for cmd, args in (("set_model", {"name": model}), ("open_svg", {"name": "my.svg", "data": demo}), ("set_sorting", {"on": True}),
                               ("set_paper", {"w": 210, "h": 297, "name": "A4", "orient": "portrait"}), ("set_placement", {"mode": "fit"}),
-                              ("rotate", {"step": 90}), ("move_by", {"dx": 1 / 3, "dy": 5}), ("set_joining", {"on": True}),
+                              ("rotate", {"step": 90}), ("set_pos_mode", {"mode": "corner"}), ("move_by", {"dx": 1 / 3, "dy": 5}), ("set_joining", {"on": True}),
                               ("set_title_block", {"corner": "tl"}), ("set_layer", {"index": 1, "pause": False}),
                               ("set_profile", {"line_width": 0.55, "feed_draw": 1234})):
                 do(s, cmd, **args)

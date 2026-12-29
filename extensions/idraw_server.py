@@ -34,7 +34,8 @@ delete_plotter(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|ne
 open_svg(name, data: the file in base64; replaces the document, a file that cannot be read changes nothing).
     plot takes an optional "start" (stroke index) to resume or replot from that path, and an
     optional "end" (stroke index to stop before; start + 1 plots only that path, without layer pauses).
-    home gives the rest of a plot the origin of its first part; after a new connection start and end need that first.
+    home gives the rest of a plot the origin of its first part, with origin="home" the home corner is the origin in any case;
+    after a new connection start and end need one of them or set_origin first.
     set_joining(on): paths of a layer that follow each other with a gap up to the pen width become one.
     set_sorting(on): paths within each layer in the order with less pen-up travel, or as in the document.
     Commands that change the drawing are refused while a plot runs or is paused (PLOT_LOCKED), and all that move the machine;
@@ -387,14 +388,17 @@ class Session:
         """Where Home puts the home corner on the sheet: at the origin, and for the rest of a plot where its first part had it.
         None if that is not known."""
         o = self.origin
-        if not self.unfinished or self.pos_mode == "corner":
+        if not self.unfinished:
             return 0.0, 0.0
         return tuple(o["corner"]) if o and o["corner"] and o["model"] == self.plotter.model else None
 
-    def home(self):
+    def home(self, origin=False):
+        """origin: the home corner is the origin now, whatever it was for a plot that waits for its rest."""
         p, corner = self.plotter, self.corner()
-        p.home(corner or (0.0, 0.0))
-        if corner is None:
+        p.home((0.0, 0.0) if origin else corner or (0.0, 0.0))
+        if origin:
+            self.note_origin()
+        elif corner is None:
             p.origin_set = False
             p.emit("state", None)
             p.log("Where the origin was for the first part of this plot is not known: set it again before Resume.")
@@ -677,7 +681,9 @@ class Session:
             p.resume()
             return {"ok": True}
 
-        simple = {"home": self.home, "pen_up": p.pen_up, "pen_down": p.pen_down,
+        if cmd == "home":
+            return self.run(self.home, a.get("origin") == "home")
+        simple = {"pen_up": p.pen_up, "pen_down": p.pen_down,
                   "pen_toggle": p.pen_toggle, "release_motors": p.release_motors, "lock_motors": p.lock_motors,
                   "motors_off": p.motors_off}
         if cmd in simple:

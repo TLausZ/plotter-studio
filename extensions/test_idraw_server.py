@@ -863,10 +863,9 @@ def kept_for_the_next_start():
             do(s, "home")                                       # its home corner may be elsewhere
             s.plotter._worker.join(10)
             assert s.plotter.x == 0 and not s.plotter.origin_set
-            do(s, "set_pos_mode", mode="corner")                # the paper lies at the home corner
-            do(s, "home")
+            do(s, "home", origin="home")                        # Origin = home in step 2: the paper lies there now
             s.plotter._worker.join(10)
-            assert s.plotter.origin_set
+            assert s.plotter.origin_set and s.plotter.x == 0 and s.origin["corner"] == (0, 0) and s.unfinished
         finally:
             core.SerialTransport, core.SimTransport.__init__.__defaults__ = serial, speed
         do(s, "reset")

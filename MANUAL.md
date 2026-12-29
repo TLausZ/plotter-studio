@@ -356,6 +356,8 @@ If the plotter itself was without power, compare the paper with the board on the
 
 On an AxiDraw, push the carriage to the home corner before Home. If the origin was set by hand after Release motors, or if another model is chosen now, its distance from the home corner is not known; step 1 then sends you to step 2 to set it again.
 
+If the sheet lies elsewhere now, or you start over on a new one, set the origin in step 2 after Home, with Origin = home or Set origin here.
+
 You can try the rest in the simulator before; how far the plot on the paper is does not change by that. Another drawing, Reset, and Hide lines, Sort paths or Join paths switched on or off make Plotter Studio forget the plot that was cut off.
 
 ## Reset
