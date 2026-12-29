@@ -172,7 +172,7 @@ details#adj{margin:4px 0 8px} details#adj summary{display:flex;align-items:cente
 .layers{width:100%;border-collapse:collapse;margin-bottom:8px}
 .layers td,.layers th{padding:6px 8px;border-bottom:1px solid var(--md-outline-variant);text-align:left}
 .layers th{font:500 12px/16px var(--f);letter-spacing:.5px;color:var(--md-on-surface-variant)}
-.layers td{font:400 14px/20px var(--f)}
+.layers td{font:400 14px/20px var(--f)} .layers label{display:flex;align-items:center;cursor:pointer}
 .progress{height:4px;border-radius:2px;background:var(--md-surface-container-highest);margin:16px 0 8px;position:relative;overflow:hidden}
 .progress i{position:absolute;left:0;top:0;bottom:0;background:var(--md-primary);border-radius:2px;width:0;transition:width .2s}
 .gain{font:400 12px/16px var(--f-mono);color:var(--md-on-surface-variant);background:none;border:0;padding:8px 4px;margin-left:-8px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
@@ -225,7 +225,15 @@ dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24
   .side{border-left:0} .panel{overflow:visible}
   header{padding:0 16px;position:sticky;top:0;z-index:5}   /* Stop stays in reach */
   .brand span{display:none}
-  .btn,.jog .sizes .btn,.stepper .tf input{height:44px}
+}
+/* for fingers, upright and across: 44 px for everything that is tapped */
+@media (max-width: 900px),(pointer: coarse){
+  .btn,.seg.small .btn,.jog .sizes .btn,.stepper .tf input,.cliRow .icon-btn,.pickn,#unit,#cli,#zoomlbl,#resumeAt{height:44px}
+  .icon-btn,.stepper .btn,.combo select,#zoom,#zoomlbl{width:44px} .cliRow .icon-btn{flex-basis:44px;width:44px}
+  .radio,label.row,.gain,details#adj summary{min-height:44px} .layers label{min-height:44px;min-width:44px} .layers td{padding:0 8px} .ref td{padding:12px 8px}
+  .tabs{flex-basis:45px} .tools{width:52px} #resumeAt{margin:0} .jog{grid-template-columns:44px 44px 44px 1fr;grid-template-rows:44px 44px 44px}
+  .combo select{background-position:15px 50%,20px 50%} #unit{min-width:44px;background-position:calc(100% - 9px) 20px,calc(100% - 5px) 20px}   /* the arrows */
+  .splitter{top:-24px;height:44px} .splitter::after{top:28px}
 }
 @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
 </style>
@@ -657,8 +665,8 @@ function renderPanel() {
       + grp('Speed and pen width', `<div class="row">${tf('feed_draw', 'Drawing', pr.feed_draw, {cls: 'grow', suffix: 'mm/min'})}${tf('feed_travel', 'Travel', pr.feed_travel, {cls: 'grow', suffix: 'mm/min'})}${tf('line_width', 'Pen width', pr.line_width, {cls: 'grow', suffix: 'mm'})}</div>`)
       + grp('Move carriage', jogHtml(), 'wide');
   } else {
-    const rows = S.layers.map((l, i) => `<tr><td><input type="checkbox" data-layer="${i}" data-k="enabled" ${l.enabled ? 'checked' : ''} aria-label="Plot layer ${esc(l.name)}"></td>
-      <td><input type="checkbox" data-layer="${i}" data-k="pause" ${l.pause ? 'checked' : ''} aria-label="Pause before ${esc(l.name)}"></td><td>${esc(l.name)} <span class="mono" style="color:var(--md-on-surface-variant)">${l.n ?? ''}</span></td></tr>`).join('');   // n is null for the title block when off
+    const rows = S.layers.map((l, i) => `<tr><td><label><input type="checkbox" data-layer="${i}" data-k="enabled" ${l.enabled ? 'checked' : ''} aria-label="Plot layer ${esc(l.name)}"></label></td>
+      <td><label><input type="checkbox" data-layer="${i}" data-k="pause" ${l.pause ? 'checked' : ''} aria-label="Pause before ${esc(l.name)}"></label></td><td>${esc(l.name)} <span class="mono" style="color:var(--md-on-surface-variant)">${l.n ?? ''}</span></td></tr>`).join('');   // n is null for the title block when off
     const p = S.progress;
     h = hdr('Plot', `${esc(S.svg_name)} · page ${size(S.page)} · paper ${size(S.paper)}`)
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>

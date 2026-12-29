@@ -1018,6 +1018,30 @@ def check_narrow_layout(page):
     page.set_viewport_size(size)
 
 
+def check_sizes_for_fingers(page):
+    """On a touch screen everything that is tapped is at least 44 px, across as well as upright; with a mouse the sizes stay."""
+    small = """() => [...document.querySelectorAll('button:not(.link),select,input:not([type=file]),summary,#splitter')].filter(e => e.offsetParent)
+        .map(e => [e, (e.matches('[type=checkbox],[type=radio]') && e.closest('label') || e).getBoundingClientRect()])
+        .filter(([, r]) => Math.min(r.width, r.height) < 43.9).map(([e, r]) => `${e.id || e.getAttribute('aria-label') || e.textContent}: ${r.width} x ${r.height}`)"""
+    for size in ((1180, 820), (1080, 810), (820, 1180)):
+        context = page.context.browser.new_context(viewport=dict(zip(("width", "height"), size)), has_touch=True, is_mobile=True)
+        tablet = context.new_page()
+        tablet.goto(page.url)
+        tablet.wait_for_function("() => S")
+        assert tablet.evaluate("() => matchMedia('(pointer: coarse)').matches")
+        for i in range(4):
+            tablet.locator("#steps button").nth(i).tap()
+            if i == 3:
+                tablet.locator("#adj summary").tap()
+            assert tablet.evaluate(small) == [], (size, i + 1, tablet.evaluate(small))
+            assert tablet.evaluate("() => { const p = $('panel'), h = document.querySelector('header'); return p.scrollWidth <= p.clientWidth && h.scrollWidth <= h.clientWidth; }"), (size, i + 1)
+        for show in ("$('resetDlg').showModal()", "$('resetDlg').close(); ownPlotter()", "$('ownDlg').close(); $('ref').showModal()", "$('ref').close(); showError('x')"):
+            tablet.evaluate("() => { %s }" % show)
+            assert tablet.evaluate(small) == [], (size, show, tablet.evaluate(small))
+        context.close()
+    assert page.evaluate("() => $('stop').offsetHeight") == 40
+
+
 def check_speed_in_the_pen_step(page):
     """Feed rates and pen width stand in the Pen step; Save keeps them in the profile with the heights."""
     tab(page, 2)
@@ -2048,7 +2072,7 @@ def check_names_are_text(page):
 CHECKS = [check_connect_and_home, check_page_without_internet, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_server_gone, check_title_and_sound, check_damaged_settings, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
-          check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg, check_what_the_file_lacks,
+          check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_sizes_for_fingers, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg, check_what_the_file_lacks,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown, check_ports, check_own_plotter, check_board_of_another_kind,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_steps_by_keyboard, check_mouse_wheel, check_drop_a_file, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
 
