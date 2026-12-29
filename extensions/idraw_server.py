@@ -203,8 +203,7 @@ class Session:
                 self.pause_layer = None
             elif kind == "timing":
                 self.calibrate(data)
-            elif kind == "end":                 # the program ends, see main()
-                self.keep()
+            elif kind == "end":                 # the program ends, see main(); what came before is written
                 return data.set()
             self.broadcast(kind, data)
             if kind in ("pause", "done", "error") or kind == "progress" and time.monotonic() - self.kept_at > 1:

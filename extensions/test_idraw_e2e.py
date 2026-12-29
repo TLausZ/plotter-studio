@@ -1805,13 +1805,15 @@ def check_drop_a_file(page):
         assert drag("dragleave", target=target)
         expect(board).not_to_have_class(re.compile("drop"))
     page.click("#resetBtn")
+    sent = []
+    page.on("request", lambda q: sent.append(q.post_data or ""))
     assert drag("dragover") and drag("drop", "behind.svg")
     expect(board).not_to_have_class(re.compile("drop"))
     page.click("#resetCancel")
     assert drag("dragover") and drag("drop", "notes.txt|dropped.SVG")
     page.wait_for_function("() => S.svg_name === 'dropped.SVG' && S.page[0] === 50")
     expect(board).not_to_have_class(re.compile("drop"))
-    assert "behind.svg" not in page.locator("#log").text_content()
+    assert "dropped.SVG" in "".join(sent) and "behind.svg" not in "".join(sent)      # they are read in this order
     assert drag("drop", "notes.txt")
     expect(page.locator("#errText")).to_have_text("Not an SVG file: notes.txt")
     page.click("#errClose")
