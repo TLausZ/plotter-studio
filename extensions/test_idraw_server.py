@@ -1,9 +1,13 @@
 """Self-test for idraw_server: python3 test_idraw_server.py (uses the simulator, no browser)."""
 import base64
+import contextlib
+import io
 import json
 import os
 import re
+import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -12,6 +16,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import idraw_core as core
 import idraw_server
@@ -283,6 +288,104 @@ def awake_while_plotting():
             assert subprocess.run(["ps", "-p", str(pid)], capture_output=True).returncode, "caffeinate still runs"
 
 
+def one_at_a_time():
+    """A second start without options opens the page of the Plotter Studio that runs, whichever port it has. With options,
+    or if another program is at the port, the next free one is taken, also where the system lets two servers share a port."""
+    class Taken(Exception):
+        pass
+
+    def serve(*_, port, **__):
+        raise Taken(port)
+
+    def start(ports, *options):
+        """The port a start with these options takes, or the page it opens instead."""
+        idraw_server.PORTS = ports
+        opened.clear()
+        try:
+            idraw_server.main([""] + list(options))
+        except Taken as t:
+            return t.args[0]
+        return opened[0]
+
+    class Quiet(SimpleHTTPRequestHandler):
+        def log_message(self, *_):
+            pass
+    real, opened = (idraw_server.serve, idraw_server.PORTS, idraw_server.webbrowser.open, idraw_server.ThreadingHTTPServer), []
+    studio, other = idraw_server.serve(None, sim=True, port=0, open_browser=False), ThreadingHTTPServer(("127.0.0.1", 0), Quiet)
+    for httpd in (studio, other):
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    with socket.create_server(("127.0.0.1", 0)) as s:
+        free = s.getsockname()[1]
+    p, web = studio.server_address[1], other.server_address[1]
+    try:
+        idraw_server.serve, idraw_server.webbrowser.open = serve, opened.append
+        with socket.create_server(("127.0.0.1", 0)) as mute:          # takes a connection and never says a word
+            assert start([web, free, mute.getsockname()[1], p]) == "http://127.0.0.1:%d/" % p      # not the first, nor the free one
+            assert start([mute.getsockname()[1], web, free]) == free
+        for options in (["--sim"], ["--lan"], ["x.svg"]):
+            assert start([web, p, free], *options) == free, options
+        assert start([], "--port", str(free)) == free and start([], "--port", "0") == 0
+        try:
+            start([], "--port", str(web))
+            raise AssertionError("took a port that is in use")
+        except SystemExit as e:
+            assert e.code.startswith("Port %d is not free." % web), e.code
+        # with --lan the address for the iPad is one of this computer and not the one that only works on it
+        idraw_server.serve, idraw_server.ThreadingHTTPServer = real[0], lambda at, handler: real[3](("127.0.0.1", at[1]), handler)
+        with contextlib.redirect_stdout(io.StringIO()) as said:
+            idraw_server.serve(None, sim=True, port=0, lan=True, open_browser=False).server_close()
+        for ip in re.findall(r"LAN.*//([\d.]+):", said.getvalue()):    # nothing without a network
+            assert not ip.startswith("127."), said.getvalue()
+            with socket.create_server((ip, 0)):
+                pass
+    finally:
+        idraw_server.serve, idraw_server.PORTS, idraw_server.webbrowser.open, idraw_server.ThreadingHTTPServer = real
+        studio.shutdown()
+        other.shutdown()
+
+
+def start_files():
+    """The start files find a Python with lxml, hand the options on, and tell what is missing. The one for Linux keeps its
+    window open after an error; the one for Windows can only be looked at here."""
+    root = os.path.dirname(HERE)
+    mac, linux, windows = ("Plotter Studio." + end for end in ("command", "sh", "bat"))
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = os.path.join(tmp, "Plotter & Stüdio")
+        os.makedirs(os.path.join(folder, "extensions"))
+        with open(os.path.join(folder, "extensions", "idraw_server.py"), "w") as f:
+            f.write("import sys\nprint(sys.argv[1:])\nsys.exit('--fail' in sys.argv)\n")
+        for name in (mac, linux):
+            assert os.access(os.path.join(root, name), os.X_OK), name
+            shutil.copy(os.path.join(root, name), folder)
+        os.symlink(os.path.join(folder, linux), os.path.join(tmp, "link"))
+
+        def run(shell, path, *options, **env):
+            done = subprocess.run([shell, os.path.join(tmp, path)] + list(options), input="", capture_output=True, text=True, env=dict(os.environ, **env))
+            return done.returncode, done.stdout
+        wait = "Press Enter to close this window. "
+        for shell in ("/bin/sh", "/bin/dash", "/bin/bash"):
+            if not os.path.exists(shell):
+                continue
+            for path in (os.path.join(folder, mac), os.path.join(folder, linux), "link"):
+                assert run(shell, path, "a b.svg", "--lan") == (0, "['a b.svg', '--lan']\n"), (shell, path)
+                assert run(shell, path, "--fail") == (1, "['--fail']\n" + (wait if path != os.path.join(folder, mac) else "")), (shell, path)
+        with open(os.path.join(folder, mac)) as f:              # no Python with lxml anywhere
+            text = re.sub(r"for py in python3.*; do", "for py in python3 nowhere; do", f.read())
+        with open(os.path.join(folder, mac), "w") as f:
+            f.write(text)
+        for system, hint in (("Darwin", "python3 -m pip install lxml"), ("Linux", "sudo apt install python3-lxml")):
+            for name, body in (("python3", "exit 1"), ("uname", "echo " + system)):
+                with open(os.path.join(tmp, name), "w") as f:
+                    f.write("#!/bin/sh\n%s\n" % body)
+                os.chmod(os.path.join(tmp, name), 0o755)
+            code, said = run("/bin/sh", os.path.join(folder, linux), PATH=tmp + os.pathsep + os.environ["PATH"])
+            assert code == 1 and "with lxml" in said and hint in said and said.endswith(wait), said
+    with open(os.path.join(root, windows), "rb") as f:
+        bat = f.read()
+    assert bat.isascii() and bat.count(b"\n") == bat.count(b"\r\n") > 10      # cmd can miss a label in a file without the CR
+    assert re.findall(rb"goto (\w+)", bat) == re.findall(rb"(?m)^:(\w+)", bat) and rb'"%~dp0extensions\idraw_server.py" %*' in bat
+
+
 def pen_up_when_the_server_ends():
     """Ctrl+C, the window of the terminal closed, the computer shut down, each in the middle of a line that takes more
     than 5 s: the plot stops and the pen goes up before the server ends. Only a second Ctrl+C does not wait."""
@@ -298,6 +401,12 @@ def pen_up_when_the_server_ends():
         def closed(self):
             print("closed", file=sys.stderr)
         core.SimTransport.send, core.SimTransport.close = spy, closed
+        if sys.argv[3] == "windows":            # calls a function of the program in a thread of its own, and ends the program when that returns
+            import ctypes, os, threading, types
+            sys.platform, ctypes.WINFUNCTYPE = "win32", ctypes.CFUNCTYPE
+            ctypes.windll = types.SimpleNamespace(kernel32=types.SimpleNamespace(SetConsoleCtrlHandler=lambda f, add: handlers.append(f)))
+            handlers, close_window = [], lambda: (handlers[0](0), handlers[0](2), os._exit(9))
+            signal.signal(signal.SIGUSR1, lambda *_: threading.Thread(target=close_window, daemon=True).start())
         idraw_server.main(["", sys.argv[1], "--sim", "--no-browser", "--port", "0"])"""
 
     def last(case):
@@ -336,14 +445,14 @@ def pen_up_when_the_server_ends():
     INT, HUP, TERM = signal.SIGINT, signal.SIGHUP, signal.SIGTERM
     cases = [("ctrl_c", ["plot"], [INT]), ("window", ["plot"], [HUP, HUP, HUP]), ("shut_down", ["plot"], [TERM, TERM]),
              ("ctrl_c_then_window", ["plot"], [INT, HUP]), ("lowered_by_hand", ["pen_down"], [INT]),
-             ("ctrl_c_twice", ["plot"], [INT, INT]), ("nohup", ["plot"], [HUP])]
+             ("windows", ["pen_down"], [signal.SIGUSR1]), ("ctrl_c_twice", ["plot"], [INT, INT]), ("nohup", ["plot"], [HUP])]
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(len(cases)) as pool:
         for (name, _, _), (rest, seconds) in zip(cases, pool.map(last, cases)):
             if name == "ctrl_c_twice":
                 assert rest == [] and seconds < 3, (name, rest, seconds)
             elif name != "nohup":
                 assert rest == ["G1 Z0.50 F5000", "closed"], (name, rest)
-                assert seconds < 3 if name == "lowered_by_hand" else seconds > 5, (name, seconds)
+                assert seconds < 3 if name in ("lowered_by_hand", "windows") else seconds > 5, (name, seconds)
 
 
 def events(base):
@@ -680,6 +789,8 @@ def main():
     bad_numbers()
     damaged_settings()
     awake_while_plotting()
+    one_at_a_time()
+    start_files()
     pen_up_when_the_server_ends()
     drawing_sent_when_changed()
     drawing_reused()

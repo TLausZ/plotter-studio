@@ -7,6 +7,9 @@ the LAN with --lan (e.g. an iPad), can operate the plotter.
 
     python3 idraw_server.py [drawing.svg] [--sim] [--port 8765] [--lan] [--no-browser]
 
+The start files for Mac, Linux and Windows (Plotter Studio.command, .sh, .bat) only find Python and call this. Without
+options, a second start opens the page of the Plotter Studio that is running.
+
 HTTP interface (all JSON, used by idraw_web.html; usable by other clients too):
     GET  /               the page
     GET  /api/snapshot   full state: plotter state, settings, layers, strokes, log
@@ -48,12 +51,14 @@ idraw_interactive_settings.json (see idraw_core).
 import base64
 import collections
 import errno
+import http.client
 import json
 import math
 import os
 import queue
 import re
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -62,6 +67,7 @@ import time
 import traceback
 import unicodedata
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -918,31 +924,59 @@ def serve(svg_path=None, sim=False, port=8765, lan=False, open_browser=True):
     url = "http://127.0.0.1:%d/" % httpd.server_address[1]
     print("Plotter Studio at %s" % url)
     if lan:
-        import socket
-        try:
-            ip = socket.gethostbyname(socket.gethostname())
-            print("On the LAN (iPad): http://%s:%d/" % (ip, httpd.server_address[1]))
-        except OSError:
-            pass
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            try:
+                s.connect(("192.0.2.1", 9))         # an address nobody has. Nothing is sent, but the way out is chosen
+                print("On the LAN (iPad): http://%s:%d/" % (s.getsockname()[0], httpd.server_address[1]))
+            except OSError:
+                pass                                # no network
     if open_browser:
         webbrowser.open(url)
     return httpd
 
 
+PORTS = range(8765, 8770)                           # without --port: the first free one
+
+
+def page_at(port):
+    """What a browser gets at this port, b"" if it is no web server, None if nothing answers. Opening the port does not tell:
+    Windows lets two servers share one, a Mac does if only one of them is open to the LAN."""
+    web = http.client.HTTPConnection("127.0.0.1", port, timeout=0.5)
+    try:
+        web.connect()
+    except OSError:
+        return None
+    try:
+        web.sock.settimeout(2)                      # may be busy with a large drawing
+        web.request("GET", "/")
+        return web.getresponse().read(100000)
+    except (OSError, http.client.HTTPException):
+        return b""
+    finally:
+        web.close()
+
+
 def main(argv):
     svgs = [a for a in argv[1:] if a.lower().endswith(".svg")]
-    # without --port the next free one from 8765 on; Plotter Studio.command looks through the same ports
-    ports = [int(argv[argv.index("--port") + 1])] if "--port" in argv else range(8765, 8770)
-    for port in ports:
+    ports = [int(argv[argv.index("--port") + 1])] if "--port" in argv else PORTS
+    with ThreadPoolExecutor() as pool:              # all at once: on Windows a free port may take its time to refuse
+        pages = dict(zip(ports, pool.map(page_at, ports)))
+    running = [port for port in ports if b'<div class="brand">Plotter' in (pages[port] or b"")]
+    if running and len(argv) == 1:
+        print("Plotter Studio is already running.")
+        webbrowser.open("http://127.0.0.1:%d/" % running[0])
+        return
+    for port in (p for p in ports if pages[p] is None):
         try:
             httpd = serve(svgs[0] if svgs else None, sim="--sim" in argv, port=port,
                           lan="--lan" in argv, open_browser="--no-browser" not in argv)
             break
         except OSError as err:
-            if err.errno != errno.EADDRINUSE:
+            if err.errno not in (errno.EADDRINUSE, errno.EACCES):       # Windows keeps some ports for itself
                 raise
     else:
-        sys.exit("Port %s is in use. Choose another one with --port N." % ", ".join(map(str, ports)))
+        sys.exit("Port %s is not free. Choose another one with --port N." % ", ".join(map(str, ports)))
+    print("Closing this window ends Plotter Studio and stops a running plot.")
     ended = threading.Event()
 
     def end(sig, _frame):
@@ -953,6 +987,16 @@ def main(argv):
         sig = getattr(signal, name, None)           # Windows has no SIGHUP
         if sig and signal.getsignal(sig) != signal.SIG_IGN:     # ignored: started with nohup, or in the background
             signal.signal(sig, end)
+    if sys.platform == "win32":                     # the window closed. Windows ends the program when this returns, or after 5 s
+        import ctypes
+
+        @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
+        def closed(event):
+            if event > 1:                           # 0 and 1 are Ctrl+C and Ctrl+Break
+                ended.set()
+                time.sleep(10)                      # the end of main() ends the program
+            return 0
+        ctypes.windll.kernel32.SetConsoleCtrlHandler(closed, 1)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     while not ended.wait(1):                        # Windows sees Ctrl+C only between two waits
         pass
