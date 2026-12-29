@@ -208,7 +208,7 @@ Measures how wide the pen really draws, after Piter Pasma. Eleven lines start in
 
 <img src="docs/tests/A4-landscape-speed-rows.png" alt="Six rows of zigzag lines with a small circle next to each" width="210" align="right">
 
-Six rows of zigzag with a circle next to each, meant to run at 1'000, 2'000, 3'000, 4'000, 6'000 and 8'000 mm/min, one speed per row, to see up to which speed corners and circles stay clean. An SVG cannot carry a feed rate per path, so from the list every row plots at the drawing feed of the profile. To compare speeds, plot it once per speed and change Drawing in step 4 in between.
+Six rows of zigzag with a circle next to each, meant to run at 1'000, 2'000, 3'000, 4'000, 6'000 and 8'000 mm/min, one speed per row, to see up to which speed corners and circles stay clean. An SVG cannot carry a feed rate per path, so from the list every row plots at the drawing feed of the profile. To compare speeds, plot it once per speed and change Drawing in step 3 in between.
 
 <br clear="all">
 
