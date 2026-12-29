@@ -115,3 +115,35 @@ Not built: copies, laser, multiple devices, webhook, a layout for phones.
 ## License
 
 GPL-3.0-or-later, see [LICENSE](LICENSE). The bundled original code in `extensions/idraw_deps/` keeps its own licenses: `idraw2_0internal` and `ink_extensions` are GPL-2.0-or-later, `drawcore_plotink` and `serial` are MIT/BSD. The fonts of the page are under the SIL Open Font License, see `extensions/fonts/LICENSE.txt`. The Hershey font has its own license in `extensions/HersheySans1-LICENSE.txt`.
+
+## Changes
+
+What you notice when you use it. The full list is under Done in [TODO.md](TODO.md).
+
+### 29 December 2026
+
+- After a restart or a pulled cable the drawing and its progress are back; Home and Resume go on in the same place.
+- SVG files: style sheets count, files without a size open, and step 4 says which text and images are left out.
+- Plotters of your own, added with + in step 1.
+- The window of a pause sets the next pen.
+- The browser tab shows the progress; a pause, an error and the end make a sound.
+- The pen goes up when Plotter Studio ends in the middle of a plot.
+- Start files for Windows and Linux.
+
+### 28 December 2026
+
+- Open SVG and a start file replace the Inkscape extension.
+- Sort paths saves travel, Join paths saves pen lifts.
+- Pause while plotting, and Follow the pen when zoomed in.
+- Errors stay in a window until it is closed.
+- Big drawings react faster, and so does Hide lines.
+
+### 1 October 2026
+
+- Free placement: position, scale, rotation, align, drag on the board.
+- Pick a path on the board and plot from there.
+- Plot time estimate.
+
+### September 2026
+
+- First version: the page in the browser, the simulator, title block, test drawings, console and hidden lines.
