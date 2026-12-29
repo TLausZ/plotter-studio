@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -12,9 +13,11 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
+import idraw_core as core
 import idraw_server
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+DRAWCORE, EBB, GRBL = "DrawCore V2.31", "EBBv13_and_above EB Firmware Version 2.7.0", "[VER:1.1h.20190830:]"    # answers at connect
 
 
 def call(url, data=None):
@@ -431,6 +434,71 @@ def drawing_reused():
         assert s.snapshot() == fresh(), d
 
 
+class Board(core.SimTransport):
+    """A board at a serial port: answers with this version at connect and keeps the lines it gets. An EBB knows no G-code."""
+    name = "/dev/cu.test"
+
+    def __init__(self, version):
+        super().__init__(1e9)
+        self.version, self.lines, self.closed = version, [], False
+
+    def send(self, line, seconds=0.0, timeout=None):
+        if self.version == EBB and not re.match(r"[A-Z]{2},", line):
+            raise IOError("%s -> !8 Err: Unknown command" % line)
+        self.lines.append(line)
+        return "ok"
+
+    def close(self):
+        self.closed = True
+
+
+def connect(session, board, port="/dev/cu.test"):
+    """The answer to the connect command with this board at the port."""
+    class Port(core.SerialTransport):
+        def __new__(cls, _port):
+            return board
+    real, core.SerialTransport = core.SerialTransport, Port
+    try:
+        return session.command({"cmd": "connect", "port": port})
+    finally:
+        core.SerialTransport = real
+
+
+def heights_of_an_axidraw():
+    """Its pen heights are percent of the servo's travel, higher is up. So it has profiles of its own: right for a new user,
+    and those of an iDraw, in mm, stay what they are when the model changes and comes back."""
+    with tempfile.TemporaryDirectory() as folder:
+        keep, core.SETTINGS_FILE = core.SETTINGS_FILE, os.path.join(folder, "settings.json")
+        s, board = idraw_server.Session(sim=True), Board(EBB)
+        p, do = s.plotter, lambda cmd, **a: s.command(dict(a, cmd=cmd))
+        do("set_profile", pen_up=1)
+        do("save_profile", name="Brush")
+        assert do("set_model", name="AxiDraw V3/A4") == {"ok": True} and p.profile == core.EBB_PROFILE
+        assert connect(s, board) == {"ok": True}
+        p.plot_strokes([([(10, 10), (50, 10)], None, None, 0)])
+        way, line = [int(l.split(",")[2]) for l in board.lines if l.startswith("SC,5,")][:2]
+        assert way > line, "upside down, servo at %d on the way and %d on the line" % (way, line)
+        assert "SP,0,300" in board.lines                    # the carriage waits for the servo
+        for wrong in (101, "-1", "up"):
+            assert "from 0 to 100" in do("set_profile", pen_down=wrong)["error"] and p.profile == core.EBB_PROFILE
+        p.nudge_z(39)
+        assert p.profile["pen_up"] == 99
+        p.nudge_z(5)
+        assert p.profile["pen_up"] == 100
+        do("disconnect")
+        do("save_profile", name="Fineliner")
+        assert list(s.profiles) == ["Default", "Fineliner"] and s.snapshot()["kind"] == "ebb"
+        assert do("set_model", name="iDraw A3") == {"ok": True}
+        assert list(s.profiles) == ["Default", "Brush"] and s.profile_name == "Brush" and p.profile["pen_up"] == 1
+        do("load_profile", name="Default")
+        do("set_model", name="AxiDraw V3/A3")
+        s = idraw_server.Session(sim=True)                  # the next start
+        assert s.profile_name == "Fineliner" and s.plotter.profile["pen_up"] == 100
+        s.command({"cmd": "set_model", "name": "iDraw A4"})
+        assert s.profile_name == "Default" and s.plotter.profile == core.DEFAULT_PROFILE
+        core.SETTINGS_FILE = keep
+
+
 def main():
     tmp = tempfile.TemporaryDirectory()   # empty settings: the user's file is never touched
     idraw_server.core.SETTINGS_FILE = os.path.join(tmp.name, "settings.json")
@@ -515,6 +583,7 @@ def main():
     pen_up_when_the_server_ends()
     drawing_sent_when_changed()
     drawing_reused()
+    heights_of_an_axidraw()
     print("ok")
 
 

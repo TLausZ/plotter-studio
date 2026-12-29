@@ -1161,7 +1161,7 @@ def check_stop_with_escape(page):
 
 
 def check_model_dropdown(page):
-    """Untested models carry the label, show the hint and switch the command dialect."""
+    """Untested models carry the label, show the hint and switch the command dialect, the pen heights and their profiles."""
     tab(page, 0)
     before = page.locator("#model").input_value()
     expect(page.locator("#model option[value='iDraw A1']")).to_have_text("iDraw A1")
@@ -1178,10 +1178,21 @@ def check_model_dropdown(page):
     page.keyboard.press("2")
     page.keyboard.press("ArrowRight")         # 10 mm in x: a = b = 800 steps
     expect(page.locator("#log")).to_contain_text(",800,800", timeout=10000)
+    wait_idle(page)
+    expect(page.locator("label[for=pen_up]")).to_have_text("Up (%)")       # the heights in percent, higher is up
+    click_cmd(page, "button[data-nz='pen_up,1']")
+    expect(page.locator("#pen_up")).to_have_value("61")
+    wait_idle(page)
+    page.keyboard.press("Shift+ArrowUp")
+    expect(page.locator("#pen_up")).to_have_value("62")
+    page.evaluate("() => cmd('set_profile', {pen_up: 100})")
+    click_cmd(page, "button[data-nz='pen_up,1']")
+    expect(page.locator("#pen_up")).to_have_value("100")
     after = page.locator("#log").text_content().split("> EM,1,1", 1)[1]
     assert "$H" not in after and "G1 " not in after, after
     tab(page, 0)
     select_cmd(page, "#model", "iDraw A1")
+    page.wait_for_function("() => S.kind === 'drawcore' && S.state.profile.pen_up < 1")
     hint = expect(page.locator("#panel"))                     # gone once the model is in TESTED
     (hint.not_to_contain_text if "iDraw A1" in idraw_core.TESTED else hint.to_contain_text)("has not been run on a real plotter")
     select_cmd(page, "#model", before)

@@ -418,7 +418,7 @@ function connectEvents() {
     done = S.progress ? S.progress.i : 0; pick = null;
     if (prev && (prev.svg_name !== S.svg_name || prev.test_file !== S.test_file)) { trace.length = 0; fitView(); }   // another drawing: old journey and zoom are meaningless
     // another pen width or feed changes the title block or the joined paths and sends a snapshot: the fields of the Pen step may be in use, leave them
-    const same = o => JSON.stringify([o.profile_name, Object.keys(o.profiles), o.unit]);
+    const same = o => JSON.stringify([o.profile_name, Object.keys(o.profiles), o.unit, o.kind]);
     penStepStays = !!prev && step === 2 && same(prev) === same(S); renderAll(); penStepStays = false;
     if (S.settings_error && S.settings_error !== prev?.settings_error) showError(S.settings_error);   // on every page opened until the next start
     snaps++; if (snapWait) { snapWait(); snapWait = null; }
@@ -519,8 +519,13 @@ const opt = (o, current) => { const [v, t] = Array.isArray(o) ? o : [o, o]; retu
 const sel = (id, label, options, current, cls = 'grow', attrs = '') =>
   `<div class="tf ${cls}"><label for="${id}">${label}</label><select id="${id}" ${attrs}>${options.map(o => o.group
     ? `<optgroup label="${o.group}">${o.options.map(x => opt(x, current)).join('')}</optgroup>` : opt(o, current)).join('')}</select></div>`;
-// pen height: − value + as one control, half a millimetre per click
-const penStep = (k, label, id = k) => `<div class="stepper"><button class="btn" data-nz="${k},-0.5" title="0.5 mm less" aria-label="${label} 0.5 mm less">${icon('minus')}</button>${tf(id, label, S.state.profile[k], {suffix: 'mm'})}<button class="btn" data-nz="${k},0.5" title="0.5 mm more" aria-label="${label} 0.5 mm more">${icon('plus')}</button></div>`;
+// pen heights by the kind of plotter: unit, one step, smallest and largest number as in HEIGHTS of idraw_core.py.
+// Up is the larger number on an AxiDraw, the smaller one on an iDraw; on a GRBL plotter the profile tells
+const Z = {drawcore: ['mm', 0.5, 0, Infinity], grbl: ['mm', 0.5, -Infinity, Infinity], ebb: ['%', 1, 0, 100]};
+const zUp = () => S.kind === 'ebb' || S.kind === 'grbl' && S.state.profile.pen_up > S.state.profile.pen_down ? 1 : -1;
+// − value + as one control, one step per click
+const penStep = (k, label, id = k) => { const [unit, z] = Z[S.kind], s = `${z} ${unit}`;
+  return `<div class="stepper"><button class="btn" data-nz="${k},-${z}" title="${s} less" aria-label="${label} ${s} less">${icon('minus')}</button>${tf(id, label, S.state.profile[k], {suffix: unit})}<button class="btn" data-nz="${k},${z}" title="${s} more" aria-label="${label} ${s} more">${icon('plus')}</button></div>`; };
 function jogHtml(extra = '') {
   const sizes = JOG[u()].map((v, i) => `<button class="btn ${i === jogIdx ? 'on' : ''}" data-jog="${i}" aria-label="Step ${v} ${u()}">${v}</button>`).join('');
   return `<div class="jog">
@@ -556,7 +561,7 @@ function renderPanel() {
         <label class="radio"><input type="radio" name="pm" value="hand" ${S.pos_mode === 'hand' ? 'checked' : ''}>Push the carriage to the corner by hand</label>`)
       + `<div class="grp wide" id="posBox"></div>`;
   } else if (step === 2) {
-    h = hdr('Pen', 'Insert the pen. Lower it and adjust in 0.5 mm steps until it sits cleanly on the paper. Raise it and check that it clears the sheet.')
+    h = hdr('Pen', `Insert the pen. Lower it and adjust in ${Z[S.kind][1]} ${Z[S.kind][0]} steps until it sits cleanly on the paper. Raise it and check that it clears the sheet.`)
       + grp('Profile', `<div class="row">${sel('prof', 'Profile', Object.keys(S.profiles), S.profile_name)}${tf('profName', 'Save as', S.profile_name, {cls: 'grow', mono: false})}<button class="btn outlined" id="profSave">Save</button><button class="btn icon-btn outlined" id="profDel" aria-label="Delete this profile">${icon('trash')}</button></div>`)
       + grp('Heights', `<div class="row" style="gap:20px">${penStep('pen_up', 'Up')}${penStep('pen_down', 'Down')}</div>
         <div class="row"><button class="btn outlined" data-cmd="pen_up">Up</button><button class="btn outlined" data-cmd="pen_down">Down</button><button class="btn outlined" data-cmd="cycle">Cycle</button><button class="btn outlined" data-cmd="test_stroke">Test stroke</button></div>`)
@@ -717,7 +722,7 @@ function wirePanel() {
       cmd(b.dataset.cmd, args);
     });
     root.querySelectorAll('[data-move]').forEach(b => b.onclick = () => { const [x, y] = b.dataset.move.split(',').map(Number); jog(x, y); });
-    root.querySelectorAll('[data-nz]').forEach(b => b.onclick = () => { const [k, d] = b.dataset.nz.split(','); const v = Math.max(0, +(S.state.profile[k] + +d).toFixed(2)); cmd('set_profile', {[k]: v}); });
+    root.querySelectorAll('[data-nz]').forEach(b => b.onclick = () => { const [k, d] = b.dataset.nz.split(','), [, , lo, hi] = Z[S.kind]; cmd('set_profile', {[k]: Math.min(hi, Math.max(lo, +(S.state.profile[k] + +d).toFixed(2)))}); });
     root.querySelectorAll('[data-jog]').forEach(b => b.onclick = () => { jogIdx = +b.dataset.jog; renderPanel(); });
   };
   wireCmds(P);
@@ -1037,7 +1042,7 @@ document.addEventListener('keydown', e => {
   }
   if (!S || document.querySelector('dialog[open]')) return;   // nothing moves behind a dialog. Without a connection the server refuses, and cmd() says so
   if (k === ' ' && (t === 'BUTTON' || t === 'SUMMARY')) return;   // reached with Tab: Space presses it, as Enter does
-  if (e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { cmd('nudge_z', {delta: k === 'ArrowUp' ? -0.5 : 0.5}); e.preventDefault(); return; }
+  if (e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { cmd('nudge_z', {delta: (k === 'ArrowUp' ? 1 : -1) * zUp() * Z[S.kind][1]}); e.preventDefault(); return; }
   const mv = {ArrowUp:[0,-1], ArrowDown:[0,1], ArrowLeft:[-1,0], ArrowRight:[1,0]}[k];
   if (mv) { jog(mv[0], mv[1]); e.preventDefault(); return; }
   if (k === ' ') { cmd('pen_toggle'); e.preventDefault(); return; }

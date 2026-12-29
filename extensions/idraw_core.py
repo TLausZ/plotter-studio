@@ -87,6 +87,8 @@ EBB_SERVO_MIN, EBB_SERVO_MAX = 9855, 27831
 Z_RATE = 5000  # feed rate for Z moves (mm/min), as in the original
 PEN_SECONDS = {"ebb": 0.3}   # time of one pen move by dialect (servo); GRBL dialects: Z_SECONDS
 Z_SECONDS = 0.15
+# pen heights: 0 is the top of an iDraw, below the zero point of a GRBL plotter they are negative, a servo has percent
+HEIGHTS = {"drawcore": (0, math.inf), "grbl": (-math.inf, math.inf), "ebb": (0, 100)}
 REPLY_SLACK = 15.0  # s: a reply may arrive this much later than the expected move time
 
 
@@ -239,6 +241,7 @@ class SerialTransport:
 #   {"model": "iDraw A4", "paper": [297, 210], "paper_name": "A4", "orient": "landscape",
 #    "pos_mode": "jog", "last_port": "...", "last_profile": "Default",
 #    "profiles": {"Default": {pen_up, pen_down, feed_draw, feed_travel, line_width}}}
+#    and the last two once more with _ebb behind the name, for AxiDraw models
 
 def load_settings():
     """The saved settings, {} without a file. A damaged file is kept with .damaged behind its name, else the
@@ -266,6 +269,9 @@ def save_settings(data):
 
 DEFAULT_PROFILE = {"pen_up": 0.5, "pen_down": 5.0, "feed_draw": 2000,
                    "feed_travel": 8000, "line_width": 0.3}
+# AxiDraw: percent of the servo's travel, higher is up; both from axidraw_conf.py. Moves have no ramps here, and
+# without them the original stays below 0.4 of its top speed, 5300 mm/min
+EBB_PROFILE = dict(DEFAULT_PROFILE, pen_up=60.0, pen_down=30.0, feed_travel=5000)
 
 
 # ---------------------------------------------------------------- SVG loading
@@ -981,7 +987,6 @@ class Plotter:
             self.log("%s has not been run on a real plotter yet: verify axis directions and the pen with small moves first." % self.model)
         if self.dialect == "ebb":
             self._send("EM,1,1")  # motors on, 16x microstepping
-            self.log("Pen heights are servo percent (0-100) on this model, higher = up.")
         else:
             self._send("G90")  # absolute coordinates, permanently
         self._set_status("ready")
@@ -1040,7 +1045,8 @@ class Plotter:
             pct = min(100.0, max(0.0, z_mm))
             val = round(EBB_SERVO_MIN + (EBB_SERVO_MAX - EBB_SERVO_MIN) * pct / 100)
             self._send("SC,5,%d" % val)         # the "pen down" servo position is reused for every height
-            self._send("SP,0", seconds=PEN_SECONDS["ebb"])
+            # with the time: without it the next move starts while the servo is still on its way
+            self._send("SP,0,%d" % (PEN_SECONDS["ebb"] * 1000), seconds=PEN_SECONDS["ebb"])
         else:
             self._send("G1 Z%.2f F%d" % (z_mm, Z_RATE), seconds=Z_SECONDS)
         self.z = z_mm
@@ -1095,9 +1101,10 @@ class Plotter:
             self.pen_up()
 
     def nudge_z(self, delta):
-        """Shift the current pen height by delta mm and store it in the profile (calibration)."""
+        """Shift the current pen height by delta (mm, on an AxiDraw percent) and store it in the profile (calibration)."""
         key = "pen_up" if self.z_up else "pen_down"
-        self.profile[key] = round(max(0.0, self.profile[key] + delta), 2)
+        low, high = HEIGHTS[self.dialect]
+        self.profile[key] = round(min(high, max(low, self.profile[key] + delta)), 2)
         self._z(self.profile[key])
         self.emit("state", None)
 

@@ -18,8 +18,8 @@ HTTP interface (all JSON, used by idraw_web.html; usable by other clients too):
     Requests from other websites are refused (403), see Handler._refused.
 
 Commands: connect(port), disconnect, home, jog(dx,dy in mm), goto(x,y), raw(line), pen_up,
-pen_down, pen_toggle, nudge_z(delta), set_origin, release_motors, lock_motors,
-motors_off, frame(kind=paper|drawing), test(name), test_stroke, cycle, plot, stop,
+pen_down, pen_toggle, nudge_z(delta; in mm, on an AxiDraw in percent, like the heights of a profile), set_origin,
+release_motors, lock_motors, motors_off, frame(kind=paper|drawing), test(name), test_stroke, cycle, plot, stop,
 pause (after the current path), resume, set_profile(fields), load_profile(name), save_profile(name),
 delete_profile(name; not Default), set_paper(w,h,
 name,orient), set_pos_mode(mode), set_placement(mode: 1:1|center|fit), set_layer(index,enabled,pause),
@@ -89,10 +89,8 @@ class Session:
     def __init__(self, svg_path=None, sim=False):
         self.plotter = core.Plotter()
         self.settings = core.load_settings()
-        self.profiles = self.settings.setdefault("profiles", {"Default": dict(core.DEFAULT_PROFILE)})
-        self.profile_name = self.settings.get("last_profile", "Default")
-        self.plotter.profile = dict(self.profiles.get(self.profile_name, core.DEFAULT_PROFILE))
         self.plotter.model = self.settings.get("model", "iDraw A4")
+        self.use_profiles()
         self.sim = sim
         self.unit = self.settings.get("unit", "mm")
         self.paper = tuple(self.settings.get("paper", core.PAPER_FORMATS["A4"]))
@@ -131,6 +129,15 @@ class Session:
         if svg_path:
             self.load_svg(svg_path)
         threading.Thread(target=self._pump, daemon=True).start()
+
+    def use_profiles(self):
+        """The pen profiles for this kind of plotter: an AxiDraw has its own, its heights are percent and not mm."""
+        ebb = self.plotter.dialect == "ebb"
+        self.of_kind, default = "_ebb" if ebb else "", core.EBB_PROFILE if ebb else core.DEFAULT_PROFILE
+        self.profiles = self.settings.setdefault("profiles" + self.of_kind, {})
+        self.profiles.setdefault("Default", dict(default))
+        self.profile_name = self.settings.get("last_profile" + self.of_kind, "Default")
+        self.plotter.profile = dict(self.profiles.get(self.profile_name, default))
 
     # --- events: plotter queue -> every connected browser
     def _pump(self):
@@ -377,7 +384,7 @@ class Session:
         return {
             "outside": off[0], "beyond": off[1],    # strokes leaving the sheet / the machine travel
             "state": self.state_dict(),
-            "profiles": self.profiles, "profile_name": self.profile_name,
+            "profiles": self.profiles, "profile_name": self.profile_name, "kind": p.dialect,
             "unit": self.unit, "paper": self.paper, "paper_name": self.paper_name,
             "orient": self.orient, "pos_mode": self.pos_mode, "placement": self.placement,
             "tf": self.cur_tf(), "content": box,
@@ -405,8 +412,8 @@ class Session:
         self.settings.update(unit=self.unit, paper=self.paper, paper_name=self.paper_name,
                              orient=self.orient, pos_mode=self.pos_mode, model=self.plotter.model,
                              tb_corner=self.tb_corner, tb_last=self.tb_last, hiding=self.hiding, sorting=self.sorting,
-                             joining=self.joining,
-                             last_profile=self.profile_name)
+                             joining=self.joining)
+        self.settings["last_profile" + self.of_kind] = self.profile_name
         core.save_settings(self.settings)
 
     # --- commands
@@ -529,13 +536,14 @@ class Session:
             new = {}
             for k, label in PROFILE_FIELDS.items():
                 if k in a:
-                    height = k.startswith("pen_")
+                    height, percent = k.startswith("pen_"), p.dialect == "ebb"
                     try:
                         new[k] = number(a[k])
-                        if new[k] <= 0 and not height:
+                        if not (0 <= new[k] <= 100 or not percent if height else new[k] > 0):
                             raise ValueError
                     except ValueError:      # all or nothing: the old values stay
-                        return {"error": "%s has to be a number%s, not \"%s\"." % (label, "" if height else " above 0", a[k])}
+                        return {"error": "%s has to be a number%s, not \"%s\"." % (
+                            label, " above 0" if not height else " from 0 to 100" if percent else "", a[k])}
                     if k.startswith("feed_"):
                         new[k] = max(1, int(new[k]))
             old = dict(p.profile)
@@ -561,7 +569,7 @@ class Session:
             del self.profiles[name]
             if name == self.profile_name:
                 self.profile_name = "Default"
-                old, p.profile = p.profile, dict(self.profiles.setdefault("Default", dict(core.DEFAULT_PROFILE)))
+                old, p.profile = p.profile, dict(self.profiles["Default"])
                 self.pen_follows(old)
             self.save()
             self.say("Profile \"%s\" deleted." % name)
@@ -702,7 +710,10 @@ class Session:
         if cmd == "set_model":
             if a.get("name") not in core.MODELS:
                 return {"error": "Unknown model."}
-            p.model = a["name"]
+            self.save()                                     # keeps the profile chosen for this kind of plotter
+            p.model, kind = a["name"], p.dialect
+            if p.dialect != kind:
+                self.use_profiles()
             self.save()
             p.emit("state", None)
             return {"ok": True}

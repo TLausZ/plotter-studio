@@ -108,7 +108,7 @@ def replay(session, model):
     p = session.plotter = core.Plotter()
     p.model = model
     if p.dialect == "ebb":
-        p.profile.update(pen_up=60, pen_down=30)
+        p.profile = dict(core.EBB_PROFILE)
     m = Machine(p.dialect, (p.profile["pen_up"] + p.profile["pen_down"]) / 2)
     p.connect(m)
     p.home()

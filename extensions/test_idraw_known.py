@@ -163,17 +163,6 @@ def test_console_on_axidraw():
 
 # ---------------------------------------------------------------- to test_idraw_gcode
 
-def test_axidraw_of_a_new_user():
-    """An AxiDraw reads the pen heights as servo percent, higher is up. With the settings of a new user the pen
-    has to be higher on the way to a line than on the line."""
-    s, board = idraw_server.Session(sim=True), Board(EBB)
-    s.command({"cmd": "set_model", "name": "AxiDraw V3/A4"})
-    given(connect(s, board) == {"ok": True}, "connect")
-    s.plotter.plot_strokes([([(10, 10), (50, 10)], None, None, 0)])
-    way, line = [int(l.split(",")[2]) for l in board.lines if l.startswith("SC,5,")][:2]
-    assert way > line, "upside down, servo at %d on the way and %d on the line" % (way, line)
-
-
 def test_time_left():
     """The time left counts pen lifts and travel: the title block is short, but has 158 paths. At no path more
     than a fifth of the whole plot off."""
