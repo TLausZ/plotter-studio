@@ -20,7 +20,9 @@ docs/ui/<name>.png (MANUAL.md, next to the paragraph that describes the element)
     layers, sort-result and join-result (Sort paths, Join paths on the accuracy test), run (Start plot to the estimate), outside-notice and outside-dialog (sheet A5),
     stop (the app bar while plotting), pause (the button while plotting), pause-dialog (before "!2 Detail red"), follow (on, at 3x), board-tools (corner button and
     zoom), title-block, sheet-machine, machine-unknown (after Release motors), status-busy, error, not-connected, splitter, command-reference,
-    hiding-progress, reset-dialog. The MANUAL.md width of each is half its pixel width.
+    hiding-progress, reset-dialog; for step 1 no-plotter (the hint), own-plotter (the window behind +), own-row (Model with a
+    plotter of one's own) and which-plotter (the board is of another kind); pen-percent (the heights of an AxiDraw).
+    The MANUAL.md width of each is half its pixel width.
     Made by hand, not by this script (native dropdowns and tooltips are drawn outside the page):
     estimate-tooltip, path-number-tooltip, console-log (log and
     input line after a stopped plot). Take them again
@@ -253,6 +255,25 @@ def ui_crops(page):
     page.click("#errClose")
     page.evaluate("() => cmd('jog', {dx: 1, dy: 0})")
     shot("not-connected", clip=around([page.locator(s).bounding_box() for s in ("#steps", "#connPop")]))
+    page.evaluate("() => $('connPop').hidePopover()")
+    tab(page, 0)
+    page.evaluate("() => { S.sim = false; renderPanel(); }")      # as without --sim and with nothing plugged in
+    shot("no-plotter", clip=around([page.locator(s).bounding_box() for s in ("#port", "#connBtn", "#panel p:has-text('No plotter found')")]))
+    page.click("#ownAdd")
+    for field, value in (("#ownName", "Wall plotter"), ("#ownW", "900"), ("#ownH", "600")):
+        page.fill(field, value)
+    page.select_option("#ownKind", "grbl")
+    shot("own-plotter", clip=dialog("#ownDlg"))
+    page.locator("#ownDlg").get_by_text("Save", exact=True).click()
+    page.wait_for_function("() => S.state.model === 'Wall plotter'")
+    shot("own-row", page.locator("#ownDel").locator("xpath=.."))
+    select(page, "#model", "iDraw A4")
+    page.evaluate("() => askModel({error: 'The board at /dev/cu.usbmodem101 belongs to an AxiDraw, the chosen model is iDraw A4.', kind: 'ebb'}, '')")
+    shot("which-plotter", clip=dialog("#kindDlg"))
+    page.click("#kindCancel")
+    select(page, "#model", "AxiDraw V3/A4")
+    tab(page, 2)
+    shot("pen-percent", group("Heights"))
 
 
 def main():

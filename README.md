@@ -27,9 +27,9 @@ How to use it: [MANUAL.md](MANUAL.md), online at [tlausz.github.io/plotter-studi
 
 ## Running
 
-Needs Python 3.8 or newer with lxml (`python3 -m pip install lxml`).
+Needs Python 3.8 or newer with lxml (`python3 -m pip install lxml`, on Windows `py -m pip install lxml`, on Debian and Ubuntu `sudo apt install python3-lxml`).
 
-On a Mac, double-click `Plotter Studio.command`. The browser opens; load a drawing with Open SVG in the app bar. For a try without a device, connect to the port "Simulation".
+Double-click the start file: `Plotter Studio.command` on a Mac, `Plotter Studio.bat` on Windows. On Linux right-click `Plotter Studio.sh` and choose Run as a Program (GNOME), or run it in a terminal. The files for Windows and Linux have not been tried on such a computer yet; a note in [issue #1](https://github.com/TLausZ/plotter-studio/issues/1) helps here, too. The browser opens; load a drawing with Open SVG in the app bar. For a try without a device, connect to the port "Simulation".
 
 From a terminal, on any system:
 
@@ -46,6 +46,8 @@ Tests: `python3 test_idraw_core.py`, `test_idraw_gcode.py`, `test_idraw_server.p
 
 ```
 Plotter Studio.command       start file for the Mac
+Plotter Studio.bat           start file for Windows
+Plotter Studio.sh            start file for Linux
 MANUAL.md, DESIGN.md, TESTING.md, TODO.md
 iDraw Extension Analysis 2026-09-02.md   the original plugin and the firmware commands
 docs/                        pictures for the manual; make_screenshots.py makes them again, make_animation.py the animation
@@ -65,11 +67,13 @@ extensions/
 browser (idraw_web.html)  <-- HTTP/SSE -->  idraw_server.Session  -->  idraw_core.Plotter  -->  Transport (Serial, Sim)
 ```
 
-`Plotter` holds the machine state and writes all G-code in two methods: `_move_abs` (XY, with the axis mapping) and `_z` (pen). `Session` adds the drawing, paper, placement and profiles. The server has three routes: `GET /api/snapshot`, `GET /api/events` and `POST /api/cmd`; the commands are listed at the top of `idraw_server.py`. Another UI only has to speak these three routes.
+`Plotter` holds the machine state and writes all G-code in two methods: `_move_abs` (XY; `_turn` holds the axis mapping) and `_z` (pen). `Session` adds the drawing, paper, placement and profiles. The server has four routes: `GET /api/snapshot`, `GET /api/ports`, `GET /api/events` and `POST /api/cmd`; the commands are listed at the top of `idraw_server.py`. Another UI only has to speak these four routes.
 
 ## Other plotters
 
 `MODELS` in `idraw_core.py` lists the models, `dialect()` picks the command set: `drawcore` for the iDraw, `grbl` for GRBL 1.1 with Z as the pen, `ebb` for the AxiDraw. The AxiDraw and GRBL code is written from the vendors' code and has never run on a device, so start with small moves.
+
+A plotter that is not in the list is added on the page, with + in step 1: name, travel and board, kept in the settings. Connect asks the board for its version; if it is of another kind than the model, nothing is connected and the page offers the models it can be.
 
 ## Adding features
 
@@ -78,9 +82,10 @@ browser (idraw_web.html)  <-- HTTP/SSE -->  idraw_server.Session  -->  idraw_cor
 
 ## Status
 
-As of 2 October 2026. Working in the simulator:
+As of 29 December 2026. Working in the simulator:
 
 - all four steps, jog, pen, profiles, mm and inch
+- plotters of your own
 - test drawings, including a stress test with 31'550 paths
 - plot with pause, layer pause, stop and progress
 - resume from path N, or plot a single path picked on the board
@@ -99,6 +104,8 @@ Not verified on a device yet, the iDraw H A1 comes first:
 - realtime commands; until then stop waits for the current G-code line
 - behaviour after `$SLP`
 - `G92` after releasing the motors
+
+Not tried yet: the start files on Windows and Linux.
 
 Not built: copies, laser, multiple devices, webhook, a layout for phones.
 

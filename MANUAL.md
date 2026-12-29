@@ -12,13 +12,17 @@ Plotter Studio needs Python 3.8 or newer and the package lxml:
 python3 -m pip install lxml
 ```
 
+On Windows the command is `py -m pip install lxml`. On Linux take the package `python3-lxml` of your system, on Debian and Ubuntu with `sudo apt install python3-lxml`. Your user also has to be allowed to use the serial ports there: `sudo usermod -a -G dialout $USER`, then log out and in again.
+
 Keep the project folder together: the start file and the server find everything else next to them.
 
 ## Start
 
-On a Mac, double-click `Plotter Studio.command`. A Terminal window opens with the server, and the page opens in the browser. If Plotter Studio is already running, a second double-click only opens the page again. Leave the window open until the plot is done: closing it, or Ctrl+C in it, ends Plotter Studio. A running plot then stops after the current line and the pen goes up; a second Ctrl+C does not wait for that.
+Double-click the start file in the project folder: `Plotter Studio.command` on a Mac, `Plotter Studio.bat` on Windows. On Linux it is `Plotter Studio.sh`; in GNOME right-click it and choose Run as a Program, with another desktop start it from a terminal. The files for Windows and Linux were written on a Mac and have not been tried on such a computer yet.
 
-While a plot runs or waits at a pause, the Mac does not go to sleep by itself, also on battery. The screen may go dark. Closing the lid of a MacBook still puts it to sleep, and on Linux and Windows the sleep has to be switched off in the system settings. On Windows, end Plotter Studio with Ctrl+C: it does not notice there that the window is closed, and the pen may stay on the paper.
+A window opens with the server, and the page opens in the browser. If Plotter Studio is already running, a second double-click only opens the page again. Leave the window open until the plot is done: closing it, or Ctrl+C in it, ends Plotter Studio. A running plot then stops after the current line and the pen goes up; a second Ctrl+C does not wait for that. On Windows, end a plot with Ctrl+C: after its window is closed, a program has only five seconds there, and a long line takes more.
+
+While a plot runs or waits at a pause, the Mac does not go to sleep by itself, also on battery. The screen may go dark. Closing the lid of a MacBook still puts it to sleep, and on Linux and Windows the sleep has to be switched off in the system settings.
 
 If macOS refuses to open the file because it was downloaded, allow it once in System Settings under Privacy & Security.
 
@@ -36,7 +40,7 @@ A file name behind it opens that drawing at once. Further options:
 - `--port N`: a fixed port. Without it the server takes 8765, or the next free one up to 8769.
 - `--no-browser`: do not open the page.
 
-The start file takes the same options when it is run from a terminal.
+The start files take the same options when they are run from a terminal.
 
 ## Open a drawing
 
@@ -64,9 +68,25 @@ The app bar at the top shows the status (ready, moving, plotting, paused), the p
 
 ### Connect
 
-Choose the port and click Connect. "Simulation" is always in the list. Choose your plotter in Model; the choice is remembered. No model has plotted on a real machine yet, the page says so below the list; start with small moves.
+Choose the port and click Connect. The list follows what is plugged in, also while the page is open. It starts with the port you used last, or with a board that Plotter Studio knows by its USB chip; any other device has to be chosen by hand. "Simulation" is always in the list and works without a plotter.
 
-<img src="docs/manual-connect.png" alt="Connect step: port Simulation, model iDraw A4, Home button" width="420">
+<img src="docs/ui/no-plotter.png" alt="Port Simulation and the Connect button, below them: No plotter found. It appears in the list when you plug it in. Simulation works without a device." width="495">
+
+Choose your plotter in Model; the choice is remembered. No model has plotted on a real machine yet, the page says so below the list; start with small moves.
+
+<img src="docs/manual-connect.png" alt="Connect step: port Simulation, model iDraw A4 with + and the bin beside it, Home button" width="420">
+
+Connect asks the board what it is. If it belongs to another kind of plotter than the model you chose, nothing is connected and a window offers the models it can be:
+
+<img src="docs/ui/which-plotter.png" alt="Dialog Which plotter is it? The board belongs to an AxiDraw, the chosen model is iDraw A4. Below it the model AxiDraw V3/A4 and the buttons Cancel and Connect" width="480">
+
+If your plotter is not in the list, + adds it: a name, the travel of the carriage and the board, DrawCore as in an iDraw, GRBL, or EiBotBoard as in an AxiDraw.
+
+<img src="docs/ui/own-plotter.png" alt="Dialog Your own plotter: the name Wall plotter, width 900 mm, height 600 mm, the board GRBL, Cancel and Save" width="480">
+
+It then stands at the top of the list and stays there after a restart. To change it, choose it and click + again; under another name it becomes a further one. The bin deletes it, after a question. The models that come with Plotter Studio cannot be deleted.
+
+<img src="docs/ui/own-row.png" alt="Model with Wall plotter chosen, the + and the bin beside it" width="479">
 
 ### Paper
 
@@ -87,6 +107,10 @@ Trace frame moves around the sheet with the pen up, so you can check the positio
 ### Pen
 
 Insert the pen. Down lowers it, Up raises it; the heights are in mm and can be changed in 0.5 mm steps with − and +, or typed, or with Shift+Up and Shift+Down on the keyboard. Lower the pen until it sits cleanly on the paper, raise it and check that it clears the sheet. When a height changes, also by choosing another profile, a pen that stands at it goes along at once.
+
+On an AxiDraw the heights are percent of the way the servo can go, from 0 to 100, and the higher number is up; one step is 1 %. An AxiDraw has a list of profiles of its own, which starts with 60 for up and 30 for down.
+
+<img src="docs/ui/pen-percent.png" alt="Heights of an AxiDraw: Up 60 %, Down 30 %, each with − and +, below them Up, Down, Cycle and Test stroke" width="479">
 
 Cycle lowers the pen, waits half a second and raises it. Test stroke draws a 30 mm line to the right of the current position and returns.
 
@@ -279,7 +303,7 @@ Keys work when no input field has focus. Behind an open dialog only Esc does; th
 | Arrow keys | move the carriage by the current step |
 | 1, 2, 3 | step size: 1, 10, 50 mm (0.1, 1, 5 cm; 0.05, 0.5, 2 in) |
 | Space | pen up or down |
-| Shift+Up, Shift+Down | current pen height 0.5 mm up or down, stored in the profile |
+| Shift+Up, Shift+Down | current pen height 0.5 mm up or down (AxiDraw: 1 %), stored in the profile |
 | Esc | stop |
 
 ## Console
@@ -290,7 +314,9 @@ The line under the log sends a G-code or `$` command as typed, for example `G1 X
 
 <img src="docs/ui/command-reference.png" alt="Command reference dialog DrawCore / GRBL commands, a table of command, purpose and reply" width="420">
 
-The software follows the typed commands (G0/G1, G90/G91, G92, `$H`, `$1`, `$SLP`, `$RST`), so position and pen stay right. Typed coordinates are machine coordinates. On the iDraw, G-code X is minus document Y and G-code Y is minus document X: `G1 X-20 Y-10` moves to document X 10, Y 20.
+The software follows the typed commands, so position and pen stay right: G0 to G3, G90/G91, G20/G21, G92, `$J=`, `$H`, `$1`, `$SLP` and `$RST`. After a command that moves the carriage without saying where to, like G28, the log says that the position is not known; click Home before the next plot. Typed coordinates are machine coordinates. On the iDraw, G-code X is minus document Y and G-code Y is minus document X: `G1 X-20 Y-10` moves to document X 10, Y 20. On a GRBL plotter X and Y are the same as on the page.
+
+An AxiDraw knows no G-code. It takes the commands in the [documentation of its board](https://evil-mad.github.io/EggBot/ebb.html), for example `SM,1000,800,800` for 10 mm to the right in one second. The software follows SM, XM and EM.
 
 ## Errors
 
@@ -302,7 +328,7 @@ An error opens a small window over the board, for example when a file cannot be 
 
 A reload of the page, also in the middle of a plot, comes back to the same view: the step, zoom and pan of the board, Sheet or Machine, and whether Position, scale, rotation is open. The browser keeps this, so another browser or the iPad starts with its own view.
 
-Reset in the app bar puts view, placement, layers and origin back to the defaults after a confirmation, and the page starts again at step 1. Paper format and orientation, saved pen profiles, the time factor and the connection stay.
+Reset in the app bar puts view, placement, layers and origin back to the defaults after a confirmation, and the page starts again at step 1. Paper format and orientation, saved pen profiles, your own plotters, the time factor and the connection stay.
 
 <img src="docs/ui/reset-dialog.png" alt="Dialog Reset everything? with the buttons Cancel and Reset" width="480">
 
@@ -314,6 +340,6 @@ The settings file could not be read. This can happen after a crash or a power cu
 
 The page only says "Refused". It was opened under a name that Plotter Studio does not know. Use `localhost` or the address that the server prints; other names are refused so that no website can send commands to the plotter.
 
-The page shows an old drawing. Each run of the extension starts a server; if the old one is still running, the new one takes the next free port. Close the old browser tab and run the extension again.
+The page shows an old drawing. Started with a file name or an option, Plotter Studio runs beside one that is open already, on the next free port. Close the old browser tab and the window of the old one.
 
 Stop takes a moment. Stop waits until the plotter has finished the current line. Long straight lines in the drawing therefore stop later than short ones.

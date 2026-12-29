@@ -5,6 +5,7 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 ## Next
 
 - Hardware test on the plotter (iDraw A1): work through the checklist in TESTING.md.
+- Try the start files on Windows and Linux; they were written on a Mac.
 - Known problems: `python3 test_idraw_known.py` in `extensions/` lists them, with what happens now.
 - Test realtime commands (`!`, `~`, `?` during a move, `$J=`); if they work, make Stop immediate.
 
@@ -17,6 +18,13 @@ Tasks and ideas for Plotter Studio. Move a line to Done when it is finished.
 
 ## Done
 
+- 29 Dec 2026: start files for Windows and Linux. A second start opens the page of the Plotter Studio that runs, on every system; `--lan` prints the address the iPad needs (before, on some computers, 127.0.0.1).
+- 29 Dec 2026: plotters of your own: + beside the models adds one with its name, travel and board, the bin deletes it.
+- 29 Dec 2026: Connect compares the board with the chosen model and offers the models it can be; after a failed connection nothing counts as connected.
+- 29 Dec 2026: the list of ports follows what is plugged in; without a plotter the simulator is chosen, no other device.
+- 29 Dec 2026: AxiDraw: pen heights in percent with profiles of their own, and Cycle works; before, the pen stood upside down and hardly moved.
+- 29 Dec 2026: the board follows typed commands on GRBL plotters and AxiDraws, too; G91 and G20 typed by hand no longer change the next move of the pen.
+- 29 Dec 2026: fixed: after an answer of several lines (`$$`, `$I`) every later answer was one line off.
 - 29 Dec 2026: the window of a pause sets the next pen: profile, heights, Up and Down. A pen that is up or down goes to a new height at once, also after another profile is chosen.
 - 29 Dec 2026: the pen goes up when Plotter Studio ends in the middle of a plot (Ctrl+C, a closed terminal window, a shutdown), and Disconnect waits for lines of more than 5 s.
 - 29 Dec 2026: a Mac on battery stays awake while a plot runs or waits.
