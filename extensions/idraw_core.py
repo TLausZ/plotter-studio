@@ -176,22 +176,16 @@ class SerialTransport:
 
     @staticmethod
     def list_ports():
-        """Serial ports, DrawCore (CH340, VID:PID 1A86:7523 or 1A86:8040) first."""
+        """[(port, known)]: the boards known by their USB chip first, DrawCore (CH340) and EBB, then other USB devices."""
         try:
-            comports = _import_serial().tools.list_ports.comports
-        except (ImportError, AttributeError):
-            try:
-                from serial.tools.list_ports import comports
-            except ImportError:
-                return []
-        found = []
-        for p in comports():
-            hw = getattr(p, "hwid", "") or ""
-            if "1A86:7523" in hw or "1A86:8040" in hw or "04D8:FD92" in hw:
-                found.insert(0, p.device)  # DrawCore and EBB first
-            else:
-                found.append(p.device)
-        return found
+            _import_serial()
+            from serial.tools.list_ports import comports
+        except ImportError:
+            return []
+
+        def rank(p):
+            return 0 if re.search("1A86:7523|1A86:8040|04D8:FD92", p.hwid) else 1 if "USB" in p.hwid else 2
+        return [(p.device, rank(p) == 0) for p in sorted(comports(), key=rank)]
 
     def open(self):
         serial = _import_serial()

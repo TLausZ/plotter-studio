@@ -241,53 +241,6 @@ def check_server_gone(page):
         page.unroute("**/api/cmd")
 
 
-@contextlib.contextmanager
-def plugged_in(*ports):
-    """These serial ports, (name, hardware id), whatever the computer has."""
-    core._import_serial()
-    from serial.tools import list_ports
-    real, list_ports.comports = list_ports.comports, lambda *a, **k: [types.SimpleNamespace(device=d, hwid=h, description=d) for d, h in ports]
-    try:
-        yield
-    finally:
-        list_ports.comports = real
-
-
-BOARD = "/dev/cu.usbserial-10", "USB VID:PID=1A86:7523"
-OTHERS = ("/dev/cu.debug-console", "n/a"), ("/dev/cu.Bluetooth-Incoming-Port", "n/a")
-
-
-def check_port_plugged_in(page):
-    """A plotter plugged in while the page is open appears in the list without reloading the page."""
-    names = lambda: page.evaluate("() => [...$('port').options].map(o => o.value)")
-    with plugged_in():
-        page.evaluate("() => cmd('disconnect')")
-        tab(page, 0)
-        given(names() == ["Simulation"], names())
-    with plugged_in(BOARD):
-        page.focus("#port")
-        assert soon(lambda: BOARD[0] in names(), 5), "after 5 s the list is still %s" % names()
-
-
-def check_first_port(page):
-    """Before the first connection a known board is chosen in the list, if there is one, never any other device."""
-    session = idraw_server.Handler.session
-    session.sim = False                             # started without --sim
-    page.evaluate("() => cmd('disconnect')")
-    chosen = []
-    try:
-        for ports in ((OTHERS[0], BOARD), OTHERS):
-            with plugged_in(*ports):
-                page.reload()
-                page.wait_for_function("() => S")
-                tab(page, 0)
-                chosen.append(page.input_value("#port"))
-        given(chosen[0] == BOARD[0], chosen)
-        assert chosen[1] not in [name for name, _ in OTHERS], "chosen: " + chosen[1]
-    finally:
-        session.sim = True
-
-
 def run(name, check, *args):
     """Runs one check; True as long as its problem is open."""
     try:

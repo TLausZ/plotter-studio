@@ -557,10 +557,11 @@ function renderPanel() {
   const st = S.state, pr = st.profile;
   let h = '';
   if (step === 0) {
-    const cur = st.transport || (S.ports.includes(portPick) ? portPick : S.sim ? 'Simulation' : S.ports[1] || 'Simulation');
+    const cur = st.transport || (S.ports.includes(portPick) ? portPick : S.port);
     h = hdr('Connect', `Drawing: <b>${esc(S.svg_name)}</b>${S.svg_error ? ' <span style="color:var(--md-error)">(' + esc(S.svg_error) + ')</span>' : ''}`)
       + grp('Machine', `<div class="row">${sel('port', 'Port', S.ports, cur, 'grow', st.connected ? 'disabled' : '')}
         <button class="btn ${st.connected ? 'outlined' : 'filled'}" data-cmd="${st.connected ? 'disconnect' : 'connect'}" id="connBtn">${st.connected ? 'Disconnect' : 'Connect'}</button></div>
+        ${st.connected || S.sim || S.port !== 'Simulation' ? '' : '<p>No plotter found. It appears in the list when you plug it in. Simulation works without a device.</p>'}
         <div class="row">${sel('model', 'Model', S.models, st.model)}</div>
         ${S.tested.includes(st.model) ? '' : '<p>This model has not been run on a real plotter yet. Check axis directions and pen heights with small moves first.</p>'}`)
       + grp('Reference', `<div class="row"><button class="btn filled" data-cmd="home" ${st.connected ? '' : 'disabled'}>Home</button></div>
@@ -1039,6 +1040,14 @@ function markDone() { const ps = document.querySelectorAll('#strokes path'); ps.
 const selW = () => Math.max(px(4), 2 * (S.state.profile.line_width || 0.3));   // picked path: twice the line, at least 4 screen px
 
 // ---------------------------------------------------------------- global controls
+// step 1 follows what is plugged in and out as long as nothing is connected
+setInterval(async () => {
+  const idle = () => S && step === 0 && !S.state.connected && !document.hidden;
+  const now = idle() && await fetch('/api/ports').then(r => r.json()).catch(() => null);
+  if (!now || !idle() || String(now.ports) === String(S.ports)) return;
+  const focus = document.activeElement.id === 'port';
+  Object.assign(S, now); renderPanel(); if (focus) $('port').focus();
+}, 2000);
 $('unit').onchange = e => { e.target.blur(); cmd('set_unit', {unit: e.target.value}); };   // no focus left: the arrow keys move the carriage
 $('stop').onclick = () => cmd('stop');
 $('pauseGo').onclick = () => cmd('resume');   // the state that follows closes the window

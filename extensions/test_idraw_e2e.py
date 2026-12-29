@@ -7,6 +7,7 @@ reset(page) runs before every check, so checks are independent of their order an
 can be run by name: python3 test_idraw_e2e.py splitter zoom_and_pan
 """
 import base64
+import contextlib
 import html
 import math
 import os
@@ -15,6 +16,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 
 from playwright.sync_api import expect, sync_playwright
 
@@ -1198,12 +1200,62 @@ def check_model_dropdown(page):
     select_cmd(page, "#model", before)
 
 
+@contextlib.contextmanager
+def plugged_in(*ports):
+    """These serial ports, (name, hardware id), whatever the computer has."""
+    idraw_core._import_serial()
+    from serial.tools import list_ports
+    real, list_ports.comports = list_ports.comports, lambda *a, **k: [types.SimpleNamespace(device=d, hwid=h) for d, h in ports]
+    try:
+        yield
+    finally:
+        list_ports.comports = real
+
+
+def check_ports(page):
+    """Step 1 starts with a known board, or the port used last, never with any other device. A plotter plugged in while the
+    page is open appears by itself, and what was chosen by hand stays."""
+    board, second = ("/dev/cu.usbserial-10", "USB VID:PID=1A86:7523"), ("/dev/cu.usbmodem1", "USB VID:PID=04D8:FD92")
+    usb, others = ("/dev/cu.usbmodem9", "USB VID:PID=2341:0043"), [("/dev/cu.debug-console", "n/a"), ("/dev/cu.Bluetooth-Incoming-Port", "n/a")]
+    session, port, hint = idraw_server.Handler.session, page.locator("#port"), page.get_by_text("No plotter found")
+    names = lambda *ports: ["Simulation"] + [p[0] for p in ports]
+
+    def shows(chosen, *ports):
+        page.wait_for_function("([list, chosen]) => String([...$('port').options].map(o => o.value)) === String(list) && $('port').value === chosen",
+                               arg=[names(*ports), chosen], timeout=6000)
+        assert hint.count() == (chosen == "Simulation" and board not in ports), (chosen, ports)
+    page.evaluate("() => cmd('disconnect')")
+    last, session.sim = session.settings.pop("last_port"), False        # started without --sim
+    try:
+        with plugged_in(*others):
+            page.reload()
+            shows("Simulation", *others)
+        with plugged_in(others[0], usb, board, others[1]):              # plugged in: a known board is chosen, no other device
+            shows(board[0], board, usb, *others)
+        port.select_option(usb[0])
+        with plugged_in(*others, usb, board, second):
+            port.focus()
+            shows(usb[0], board, second, usb, *others)                  # chosen by hand
+            assert page.evaluate("() => document.activeElement.id") == "port"
+            session.settings["last_port"] = second[0]
+            page.reload()
+            shows(second[0], board, second, usb, *others)               # used last
+        with plugged_in(board):
+            shows(board[0], board)
+        session.sim = True
+        with plugged_in(board):
+            page.reload()
+            shows("Simulation", board)
+    finally:
+        session.sim, session.settings["last_port"] = True, last
+
+
 def check_board_of_another_kind(page):
     """The board at the port answers as an AxiDraw while an iDraw is chosen: a window says so and offers the models it can be.
     Cancel leaves everything as it was, Connect takes the model and connects."""
     class Port(idraw_core.SimTransport):
         name = "/dev/cu.usbserial-1"
-        list_ports = staticmethod(lambda: [Port.name])
+        list_ports = staticmethod(lambda: [(Port.name, True)])
 
         def __init__(self, _port):
             super().__init__()
@@ -1726,7 +1778,7 @@ CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, ch
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
-          check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown, check_board_of_another_kind,
+          check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown, check_ports, check_board_of_another_kind,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
 
 

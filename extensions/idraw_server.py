@@ -10,6 +10,7 @@ the LAN with --lan (e.g. an iPad), can operate the plotter.
 HTTP interface (all JSON, used by idraw_web.html; usable by other clients too):
     GET  /               the page
     GET  /api/snapshot   full state: plotter state, settings, layers, strokes, log
+    GET  /api/ports      the serial ports now, and the one to start with
     GET  /api/events     server-sent events; kinds: snapshot, state, log, progress,
                          pause, done, error (see Plotter docstring in idraw_core).
                          A snapshot here leaves out strokes this connection has already got: keep
@@ -372,6 +373,14 @@ class Session:
                 self.drawn = drawn
         return drawn[1:]
 
+    def ports(self):
+        """The ports to choose from and the one to start with: the last one used if it is there, else a known board. Never
+        any other device, every Mac has some of its own."""
+        found = core.SerialTransport.list_ports()
+        names, last = [name for name, _ in found], self.settings.get("last_port")
+        port = last if last in names else next((name for name, known in found if known), "Simulation")
+        return {"ports": ["Simulation"] + names, "port": "Simulation" if self.sim else port}
+
     def snapshot(self):
         p = self.plotter
         self.set_join_gap()
@@ -404,7 +413,7 @@ class Session:
             "test_files": self.test_files(), "test_file": self.test_file,
             "doc_name": os.path.basename(self.svg_path) if self.svg_path else "",
             "strokes": strokes + block, "keep": 0,      # the page keeps its first n strokes, see Handler._snapshot
-            "ports": ["Simulation"] + core.SerialTransport.list_ports(),
+            **self.ports(),
             "models": [[m, core.model_label(m)] for m in p.models], "model_sizes": p.models, "tested": sorted(core.TESTED),
             "formats": core.PAPER_FORMATS,
             "tests": list(core.TESTS), "log": list(self.log),
@@ -795,6 +804,8 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif self.path == "/api/snapshot":
             self._json(s.snapshot())
+        elif self.path == "/api/ports":
+            self._json(s.ports())
         elif self.path == "/api/events":
             q = queue.Queue()
             s.clients.append(q)
