@@ -149,7 +149,8 @@ class Session:
         self.doc = None                     # the document, from the command line or open_svg: (name, content)
         self.test_file = ""                 # name of the test drawing from tests/ shown instead, or ""
         self.origin = self.size = None      # of the plot that runs or was stopped, see note_origin() and measure()
-        self.keeping, self.kept, self.kept_doc, self.kept_at = threading.Lock(), None, None, 0      # see keep()
+        self.link = None                    # the connection it was drawn with, see cut
+        self.keeping, self.kept, self.kept_at, self.kept_doc, self.doc_id = threading.Lock(), None, 0, None, None       # see keep()
         self.restore(svg_path)
         threading.Thread(target=self._pump, daemon=True).start()
 
@@ -262,8 +263,9 @@ class Session:
             "test_file", "progress", "origin", "size")
 
     def keep(self):
-        """Written when something has changed: after every command and once a second during a plot, whose last second is drawn
-        twice if the power fails."""
+        """Written when something has changed: after every command and once a second during a plot. If the power fails, the paths
+        of the last moment may be drawn twice, or be missing: a path counts when the board has taken it, a few moves before
+        it is drawn."""
         p = self.plotter
         with self.keeping:
             if self.svg_error or not (self.doc or self.test_file):
@@ -271,9 +273,9 @@ class Session:
             try:
                 if self.doc is not self.kept_doc:
                     core.write_whole(core.SETTINGS_FILE + ".svg", self.doc[1])
-                    self.kept_doc = self.doc
+                    self.kept_doc, self.doc_id = self.doc, [self.doc[0], digest(self.doc[1])]
                 state = json.dumps(dict({k: getattr(self, k) for k in self.KEPT}, layers=[[l.enabled, l.pause] for l in self.layers + [self.tb_layer]],
-                                        kind=p.dialect, profile_name=self.profile_name, profile=p.profile, doc=self.doc and [self.doc[0], digest(self.doc[1])]))
+                                        kind=p.dialect, profile_name=self.profile_name, profile=p.profile, doc=self.doc_id))
                 if state != self.kept:
                     core.write_whole(core.SETTINGS_FILE + ".plot", state.encode())
                     self.kept = state
@@ -296,21 +298,27 @@ class Session:
         try:
             if self.take_up(svg_path):
                 self.snapshot()                                 # what is wrong with the files shows here, not in the browser
-                return self.keep()
+                self.keep()
+                return self.kept and self.forget(".plot.open")
         except Exception:                                       # damaged, or from another version
             traceback.print_exc()
             vars(self).update(fresh)
             self.plotter.profile = profile
-            with contextlib.suppress(OSError):
-                os.remove(core.SETTINGS_FILE + ".plot")         # said once, not at every start
+            self.forget(".plot", ".plot.open")                  # said once, not at every start
             self.log.append("! The last drawing could not be opened again.")
         self.reload()
 
+    def forget(self, *files):
+        for name in files:
+            with contextlib.suppress(OSError):
+                os.remove(core.SETTINGS_FILE + name)
+
     def take_up(self, svg_path):
         """Reads what keep() wrote. False if there is nothing, or something else than what is asked for."""
-        p, file = self.plotter, core.SETTINGS_FILE + ".plot"
+        p, file, opened = self.plotter, core.SETTINGS_FILE + ".plot", core.SETTINGS_FILE + ".plot.open"
+        second = not os.path.exists(file)       # the last start was ended before the drawing was there
         try:
-            with open(file) as f:
+            with open(opened if second else file) as f:
                 state = json.load(f)
             if state["doc"] and not svg_path:
                 with open(core.SETTINGS_FILE + ".svg", "rb") as f:
@@ -321,7 +329,10 @@ class Session:
             if not svg_path:
                 self.doc = None
             return False
-        os.remove(file)             # a drawing that brings the program down does so once and not at every start
+        if second:                  # a drawing that brings the program down does so twice and not at every start
+            os.remove(opened)
+        else:
+            os.replace(file, opened)
         vars(self).update({k: state[k] for k in self.KEPT}, paper=tuple(state["paper"]))
         if state["kind"] == p.dialect and state["profile_name"] in self.profiles:
             [number(state["profile"][k]) for k in PROFILE_FIELDS]       # an error if something is wrong with it
@@ -337,13 +348,24 @@ class Session:
             self.progress = None
             self.log.append("%s is not drawn the way it was before, so it is not known any more how far its plot was." % self.svg_name)
         if self.unfinished:
-            self.log.append("%s is plotted up to path %d of %d. After Connect and Home, Resume in step 4 goes on." % (
+            self.log.append("%s is plotted up to path %d of %d. Step 1 says how to go on." % (
                 self.svg_name, self.progress["i"], self.progress["n"]))
         return True
 
     @property
     def unfinished(self):
         return bool(self.progress and 0 < self.progress["i"] < self.progress["n"])
+
+    @property
+    def cut(self):
+        """The plot has a rest, but the connection it was drawn with is gone: Home has to bring back its origin first."""
+        return self.unfinished and not (self.plotter.connected and self.plotter.transport is self.link)
+
+    @property
+    def trying(self):
+        """The simulator is connected while a plot on paper waits for its rest: nothing there may change how far that is."""
+        t = self.plotter.transport
+        return bool(self.unfinished and self.origin and not self.origin["sim"] and t and t.name == "Simulation")
 
     def measure(self, strokes):
         """Number and length of the strokes of the drawing, to see later whether these are still the ones that the progress counts."""
@@ -353,6 +375,8 @@ class Session:
     def note_origin(self):
         """Where the plot has the home corner on its sheet, None if that is not known, as after aligning by hand."""
         p = self.plotter
+        if self.trying:
+            return
         self.origin = {"corner": p.machine_origin if p.bounds_known else None, "model": p.model, "sim": p.transport.name == "Simulation"}
 
     def corner(self):
@@ -499,7 +523,7 @@ class Session:
                 "origin_set": p.origin_set, "bounds_known": p.bounds_known,
                 "machine_origin": p.machine_origin, "motors_free": p.motors_free,
                 "model": p.model, "profile": p.profile, "busy": p.busy, "pausing": p.pausing, "testing": p.testing,
-                "connected": p.connected,
+                "connected": p.connected, "cut": self.cut, "origin_known": self.corner() is not None,
                 "transport": p.transport.name if p.transport else None}
 
     def outside(self, pts, rect):
@@ -577,7 +601,7 @@ class Session:
             "own": list(self.own), "tested": sorted(core.TESTED),
             "formats": core.PAPER_FORMATS,
             "tests": list(core.TESTS), "log": list(self.log),
-            "progress": self.progress, "unfinished": self.unfinished, "origin_known": self.corner() is not None, "pause_layer": self.pause_layer, "sim": self.sim,
+            "progress": self.progress, "pause_layer": self.pause_layer, "sim": self.sim,
         }
 
     def save(self):
@@ -707,16 +731,21 @@ class Session:
                 if not 0 <= start < end <= len(strokes):
                     return {"error": "Paths %d to %d do not exist." % (start + 1, end)}
                 pauses = {}     # ponytail: no layer pauses in a part plot, add when a range UI needs them
+            if self.cut and not p.origin_set and (start or end):
+                return {"error": "The plotter was connected again, the origin of this plot is not set. Home in step 1 first, or set it in step 2."}
+            trying = self.trying
+            if trying:
+                p.log("Only tried in the simulator: the plot on the paper stays at path %d of %d." % (self.progress["i"], self.progress["n"]))
             if end == start + 1:
                 p.log("Plotting only path %d of %d." % (start + 1, len(strokes)))
             elif start:
                 p.log("Resuming from path %d of %d." % (start + 1, len(strokes)))
             # one path (a line the pen skipped): stay at its end, the next one is usually close by
-            result = self.run(p.plot_strokes, strokes, pauses, end != start + 1, start, end)
-            if "ok" in result:
+            result = self.run(p.plot_strokes, strokes, pauses, end != start + 1, start, end, False, not trying)
+            if "ok" in result and not trying:
                 self.note_origin()
                 if end is None:
-                    self.size = self.measure(strokes)
+                    self.link, self.size = p.transport, self.measure(strokes)
             return result
 
         # settings; these do not move the machine except a live pen height change

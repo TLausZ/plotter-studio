@@ -801,14 +801,16 @@ def kept_for_the_next_start():
             raise KeyboardInterrupt
         write(kept, whole[0])
         write(copy, whole[1])
-        core.load_svg = broken                                  # the drawing brings the program down
-        try:
-            start()
-            raise AssertionError("goes on")
-        except KeyboardInterrupt:
-            pass
-        core.load_svg = load
-        assert start()[1] == "(no SVG)"                         # once, not at every start
+        for times, then in ((1, "idraw_demo.svg"), (2, "(no SVG)")):
+            core.load_svg = broken                              # it takes long and the window is closed, or it brings the program down
+            for _ in range(times):
+                with contextlib.suppress(KeyboardInterrupt):
+                    start()
+                    raise AssertionError("goes on")
+            core.load_svg = load
+            s, name, i = start()
+            assert name == then and s.unfinished == (times == 1), (times, name, i)      # one more try, but not at every start
+            assert os.path.exists(kept) == (times == 1) and not os.path.exists(kept + ".open")
 
         def again(**changes):
             """A new start with the files from before and these changes to one of them."""
@@ -833,13 +835,24 @@ def kept_for_the_next_start():
             @staticmethod
             def list_ports():
                 return [("/dev/plotter", True)]
-        serial, core.SerialTransport = core.SerialTransport, Real
+        serial, core.SerialTransport, speed = core.SerialTransport, Real, core.SimTransport.__init__.__defaults__
         try:
             s = again()
             assert s.unfinished
             do(s, "connect", port="/dev/plotter")               # a plot in the simulator has drawn nothing
             assert s.progress is None
-            s = again(origin={"corner": [-7, -8], "model": "iDraw A4", "sim": False})
+            on_paper = {"corner": [-7, -8], "model": "iDraw A4", "sim": False}
+            s = again(origin=on_paper)                          # but it does not count over one on paper either
+            before = s.progress
+            core.SimTransport.__init__.__defaults__ = (1e9,)
+            do(s, "connect", port="Simulation")
+            assert "Home in step 1 first" in s.command({"cmd": "plot", "start": 1})["error"]        # the rest would lie anywhere
+            for cmd, args in (("home", {}), ("set_origin", {}), ("plot", {}), ("plot", {"start": 6}), ("plot", {"start": 1, "end": 2}), ("disconnect", {})):
+                do(s, cmd, **args)
+                s.plotter._worker.join(20)
+            s = start()[0]
+            assert s.progress == before and s.origin == on_paper and s.size == json.loads(whole[0])["size"], (s.progress, s.origin)
+            s = again(origin=on_paper)
             do(s, "connect", port="/dev/plotter")
             do(s, "home")
             s.plotter._worker.join(10)
@@ -855,7 +868,7 @@ def kept_for_the_next_start():
             s.plotter._worker.join(10)
             assert s.plotter.origin_set
         finally:
-            core.SerialTransport = serial
+            core.SerialTransport, core.SimTransport.__init__.__defaults__ = serial, speed
         do(s, "reset")
         assert not s.unfinished and start()[2] is None and start()[1] == "idraw_demo.svg"
 

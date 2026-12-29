@@ -280,6 +280,7 @@ def test_style_sheets():
             ("<style>.a%s.b%s</style>" % (a, b), 'class="a"', 'class="b"'),
             ("<style><![CDATA[ /* .b{fill:none} */ .x, .a %s #b %s ]]></style>" % (a, b), 'class="z a"', 'id="b"'),
             ("<style>@import url(x.css); @font-face{font-family:a} @media print{.b{fill:none}} path%s rect%s</style>" % (a, b), "", ""),
+            ("""<style>@import url(https://a.b/c?wght@4;7&amp;d=e); @import 'd;e'; @media (width){.b{fill:none}} .a%s.b%s</style>""" % (a, b), 'class="a"', 'class="b"'),
             ("<style>.s path%s.s > g > rect%s g rect{stroke:none}</style>" % (a, b), "", "", '<g class="s"><g>', "</g></g>"),
             ("<style>rect.b%s.b{fill:none} #c{fill:none} .b{stroke:#111}</style><style>path%s</style>" % (b, a), "", 'class="b"'),
             ("<style>.a%s.b{fill:none}</style>" % a, 'class="a" stroke="none" fill="red"', 'class="b" style="fill:#fff;stroke:red"'),

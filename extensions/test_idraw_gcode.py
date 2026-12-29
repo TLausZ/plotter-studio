@@ -425,6 +425,35 @@ def test_pen_in_a_pause():
             over(s)
 
 
+def test_connect_without_home():
+    """The plotter may have stayed on since the last connection, or started again: the first move goes as far as was asked in both
+    cases, and nobody claims to know where the home corner is."""
+    for model in ("iDraw A1", "GRBL plotter A1", "AxiDraw SE/A1"):
+        s = idraw_server.Session(sim=True)
+        p = s.plotter
+        p.model = model
+        s.use_profiles()
+        for at in ({"X": 0.0, "Y": 0.0}, {"X": -100.0, "Y": -50.0}):
+            m = Machine(p.dialect, (p.profile["pen_up"] + p.profile["pen_down"]) / 2)
+            m.at = at
+            p.connect(m)
+            assert not (p.homed or p.origin_set or p.bounds_known) and (p.x, p.y) == (0, 0), model
+            table = lambda: tuple(a + b for a, b in zip(m.pos(), m.turned(m.zero)))
+            before = table()
+            p.jog(10, 5)
+            assert math.dist(table(), (before[0] + 10, before[1] + 5)) < NEAR, (model, at, before, table())
+            s.command({"cmd": "set_origin"})
+            p._worker.join(5)
+            assert p.origin_set and s.origin["corner"] is None, (model, s.origin)
+            if p.dialect != "ebb":
+                p.raw("$H")                                     # typed: the end switches are found, the paper is not
+                assert not (p.homed or p.origin_set), model
+            p.home()                                            # known now, until the next connection
+            p.goto(30, 20)
+            assert p.bounds_known
+            p.disconnect()
+
+
 def test_rest_after_a_new_start():
     """The cable or the program goes in the middle of a plot. After Connect and Home, Resume draws the rest in its place: both
     parts together are the plot that nothing has interrupted. What was changed since the last Save counts as well."""

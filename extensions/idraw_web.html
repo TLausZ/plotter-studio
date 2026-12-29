@@ -512,7 +512,7 @@ function connectEvents() {
   });
   es.addEventListener('state', e => { if (!S) return; const prev = S.state; S.state = JSON.parse(e.data); addTrace(prev, S.state); renderPause(); renderTitle(); renderSteps(); renderReadout(); renderPen(); if (step === 2) syncPenFields();
     if (step !== 3 && step !== 2 && running(prev) !== running(S.state)) renderPanel();   // lock and unlock; step 3 Pen has nothing locked
-    if (step === 0 && prev.homed !== S.state.homed) renderPanel();
+    if (step === 0 && (prev.homed !== S.state.homed || prev.cut !== S.state.cut)) renderPanel();
     if (step === 3 && ((prev.status === 'plotting') !== (S.state.status === 'plotting') || prev.pausing !== S.state.pausing)) renderPanel(); });   // the Run group differs while plotting (Pause or the path picker)
   es.addEventListener('hiding', e => { if (busyN) hidingProgress(JSON.parse(e.data)); });
   es.addEventListener('log', e => logLine(JSON.parse(e.data)));
@@ -648,7 +648,9 @@ function renderPanel() {
         ${S.tested.includes(st.model) ? '' : '<p>This model has not been run on a real plotter yet. Check axis directions and pen heights with small moves first.</p>'}`)
       + grp('Reference', `<div class="row"><button class="btn filled" data-cmd="home" ${st.connected ? '' : 'disabled'}>Home</button></div>
         <p>Home moves the carriage to the reference corner and sets the origin there. After that the software knows the travel range.</p>
-        ${S.unfinished && !st.homed ? `<div class="msg">${esc(S.svg_name)} is plotted up to path ${S.progress.i} of ${S.progress.n}. After Home, ${S.origin_known ? '' : `set its origin again in ${stepLink(1)}. Then `}Resume in ${stepLink(3)} goes on.</div>` : ''}`);
+        ${st.cut && !st.homed ? `<div class="msg">${esc(S.svg_name)} is plotted up to path ${S.progress.i} of ${S.progress.n}. ${S.kind === 'ebb'
+          ? 'Home takes the place where the carriage stands: push it to the home corner first.' : 'The pen may still be on the paper: lift it or take it out before Home.'}
+          Then ${st.origin_known ? '' : `set the origin again in ${stepLink(1)}, and `}Resume in ${stepLink(3)} goes on.</div>` : ''}`);
   } else if (step === 1) {
     const fmts = Object.keys(S.formats).concat(['Custom']);
     h = hdr('Paper', 'Tape the sheet to the table. Choose its size and tell the software where its top-left corner is.')
@@ -673,7 +675,7 @@ function renderPanel() {
     h = hdr('Plot', `${esc(S.svg_name)} · page ${size(S.page)} · paper ${size(S.paper)}`)
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>
         ${adjustHtml()}
-        ${fileMsg()}${st.origin_set ? '' : `<div class="msg">Origin not set. Go to ${stepLink(1)}, or plot from the current position.</div>`}${outsideMsg()}`)
+        ${fileMsg()}${st.origin_set ? '' : `<div class="msg">Origin not set. ${st.cut ? `Go to ${stepLink(+st.homed)} before Resume.` : `Go to ${stepLink(1)}, or plot from the current position.`}</div>`}${outsideMsg()}`)
       + grp('Layers', `<div class="row" style="margin-bottom:0"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label></div>
         <div class="row"><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label>${sortHtml()}
         <label class="row" title="Fewer pen lifts: a path that starts where the one before it ends, at most a pen width away, is drawn on without lifting the pen"><input type="checkbox" id="joining" ${S.joining ? 'checked' : ''}> Join paths</label>${joinHtml()}</div>
@@ -759,7 +761,7 @@ function progressText() {
 // what the drawing lacks: a size, or lines for its text and images
 function fileMsg() {
   const names = {text: ['text', 'texts'], image: ['image', 'images'], svg: ['drawing inside the drawing', 'drawings inside the drawing']};
-  const kinds = Object.entries(S.left_out), n = kinds.reduce((sum, [, k]) => sum + k, 0);
+  const kinds = Object.entries(S.left_out || {}), n = kinds.reduce((sum, [, k]) => sum + k, 0);
   const msg = t => `<div class="msg">${t}</div>`;
   return (S.unsized ? msg(`The file does not say how large the drawing is. 96 units are taken as 1 inch, as in a browser, which makes the page ${size(S.page)}. If that is wrong, change the scale or choose Fit to paper.`) : '')
     + (n ? msg(`${kinds.map(([k, m]) => `${m} ${names[k][+(m > 1)]}`).join(' and ')} ${n > 1 ? 'are' : 'is'} left out, only lines can be plotted.${S.left_out.text ? ' Convert text to paths in the drawing program and open the file again.' : ''}`) : '');

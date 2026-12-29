@@ -494,7 +494,7 @@ def _style_sheets(svg):
     ponytail: names, classes, ids and what lies in what, as drawing programs write them; a rule with another selector
     ([attr], :hover, +) or in @media is left out. The package cssselect would know them all."""
     css = re.sub(r"/\*.*?\*/", "", " ".join(s.text or "" for s in svg.iter(SVG + "style")), flags=re.S)
-    css = re.sub(r"@[^{};]*(?:;|\{(?:[^{}]|\{[^{}]*\})*\})", "", css)
+    css = re.sub(r"""@(?:[^{};"'(]|"[^"]*"|'[^']*'|\([^)]*\))*(?:;|\{(?:[^{}]|\{[^{}]*\})*\})""", "", css)
     rules, found = [], {}
     for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
         for selector in selectors.split(","):
@@ -1130,10 +1130,13 @@ class Plotter:
                 self._send("EM,1,1")  # motors on, 16x microstepping
             else:
                 self._send("G90")  # absolute coordinates, permanently
+                self._send("G92 X0 Y0")     # a board that stayed on still counts from the last origin
         except Exception:
             self.transport = None
             transport.close()
             raise
+        self.x, self.y = self.machine_origin = 0.0, 0.0     # where the carriage stands counts as 0/0 until Home
+        self.bounds_known = False
         self._set_status("ready")
         return version
 
@@ -1282,7 +1285,7 @@ class Plotter:
         u = re.sub(r"\(.*?\)|;.*", "", line.upper()).replace(" ", "")
         if self.dialect == "ebb":
             self._track_ebb(*u.split(","))
-        elif u == "$H":                     # at the home corner; the origin itself is unchanged
+        elif u == "$H" and self.homed:      # at the home corner; the origin itself is unchanged
             mx, my = self.machine_origin
             self.x, self.y = mx, my + (self.models[self.model][1] if self.dialect == "drawcore" else 0)     # see home()
             self.homed = self.bounds_known = True
@@ -1294,7 +1297,7 @@ class Plotter:
                 self.homed = False
         elif u == "$1=255":
             self.motors_free = False
-        elif u.startswith("$RST"):
+        elif u == "$H" or u.startswith("$RST"):
             self._lost(line)
         elif u.startswith("$J=") or u[:1] != "$":
             self._track_gcode(line, u.replace("$J=", ""), jog=u.startswith("$J="))
@@ -1466,7 +1469,7 @@ class Plotter:
             w.join(0.5)     # the worker reported its final status; let it exit before answering
         return bool(w and w.is_alive())
 
-    def plot_strokes(self, strokes, layer_pauses=None, finish_home=True, start=0, end=None, test=False):
+    def plot_strokes(self, strokes, layer_pauses=None, finish_home=True, start=0, end=None, test=False, counts=True):
         """Plot strokes in order.
 
         strokes: [(points, feed|None, z_down|None, layer_index)]
@@ -1479,8 +1482,9 @@ class Plotter:
                or replot from an earlier path when the pen ran dry).
         end: stop before this stroke index (start + 1 plots one path); None = to the last. Such a part, a line drawn
              once more, does not change how far the plot is: no progress events either.
+        counts: False for a run that does not change it for another reason.
         """
-        self.testing = test or end is not None
+        self.testing = test or end is not None or not counts
         silent = lambda kind, data: None
         tell, count = silent if test else self.emit, silent if self.testing else self.emit
         layer_pauses = layer_pauses or {}
