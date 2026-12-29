@@ -18,7 +18,7 @@ Keep the project folder together: the start file and the server find everything 
 
 On a Mac, double-click `Plotter Studio.command`. A Terminal window opens with the server, and the page opens in the browser. If Plotter Studio is already running, a second double-click only opens the page again. Leave the window open until the plot is done: closing it, or Ctrl+C in it, ends Plotter Studio. A running plot then stops after the current line and the pen goes up; a second Ctrl+C does not wait for that.
 
-While a plot runs or waits at a pause, the Mac does not go to sleep by itself, also on battery. The screen may go dark. Closing the lid of a MacBook still puts it to sleep, and on Linux and Windows the sleep has to be switched off in the system settings.
+While a plot runs or waits at a pause, the Mac does not go to sleep by itself, also on battery. The screen may go dark. Closing the lid of a MacBook still puts it to sleep, and on Linux and Windows the sleep has to be switched off in the system settings. On Windows, end Plotter Studio with Ctrl+C: it does not notice there that the window is closed, and the pen may stay on the paper.
 
 If macOS refuses to open the file because it was downloaded, allow it once in System Settings under Privacy & Security.
 
