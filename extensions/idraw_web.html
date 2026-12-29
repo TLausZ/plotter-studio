@@ -118,11 +118,12 @@ header{display:flex;align-items:center;gap:16px;padding:0 16px 0 24px;background
 /* layout: app bar, then board (left) beside the side column (right): step tabs, step panel */
 header{flex:0 0 56px}
 .tabs{display:flex;margin:0;padding:0 4px;flex:0 0 44px;border-bottom:1px solid var(--md-outline-variant)}
-.tabs li{list-style:none;position:relative;flex:1;min-width:0;padding:0 4px;display:flex;align-items:center;justify-content:center;gap:6px;
-  cursor:pointer;color:var(--md-on-surface-variant);font:500 14px/20px var(--f);letter-spacing:.1px;user-select:none}
-.tabs li:hover{background:var(--md-surface-container)}
-.tabs li b{font:500 14px/20px var(--f-mono)}
-.tabs li.active{color:var(--md-primary)}
+.tabs li{list-style:none;position:relative;flex:1;min-width:0;display:flex}
+.tabs button{flex:1;min-width:0;padding:0 4px;border:0;background:none;display:flex;align-items:center;justify-content:center;gap:6px;
+  cursor:pointer;color:var(--md-on-surface-variant);font:500 14px/20px var(--f);letter-spacing:.1px}
+.tabs button:hover{background:var(--md-surface-container)} .tabs button:focus-visible{outline:2px solid var(--md-primary);outline-offset:-4px}
+.tabs b{font:500 14px/20px var(--f-mono)}
+.tabs li.active button{color:var(--md-primary)}
 .tabs li.active::after{content:"";position:absolute;left:8px;right:8px;bottom:0;height:3px;border-radius:3px 3px 0 0;background:var(--md-primary)}
 .tabs li.done b::after{content:"";width:14px;height:14px;background:currentColor;-webkit-mask:var(--check) center/contain no-repeat;mask:var(--check) center/contain no-repeat;width:12px;height:12px;display:inline-block;margin-left:6px;vertical-align:-1px}
 .side{display:flex;flex-direction:column;min-height:0;background:var(--md-surface-container-low);border-left:1px solid var(--md-outline-variant)}
@@ -184,6 +185,7 @@ details#adj{margin:4px 0 8px} details#adj summary{display:flex;align-items:cente
 /* board: the drafting sheet stays as it is */
 .board{position:relative;background:var(--mat);overflow:hidden}
 .board>svg{width:100%;height:100%;display:block}
+.board.drop{outline:2px dashed #fff;outline-offset:-10px}   /* a file is dragged over the page */
 .stroke{fill:none;stroke:var(--ink-faint);stroke-linecap:round;stroke-linejoin:round}
 .tbrow{fill:transparent;cursor:pointer} .tbrow:hover{fill:rgba(27,27,27,.10)}
 .stroke.done{stroke:var(--ink)}
@@ -224,7 +226,6 @@ dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24
   header{padding:0 16px;position:sticky;top:0;z-index:5}   /* Stop stays in reach */
   .brand span{display:none}
   .btn,.jog .sizes .btn,.stepper .tf input{height:44px}
-  .tabs li{min-width:0;padding:0 8px}
 }
 @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
 </style>
@@ -284,7 +285,7 @@ dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24
   <section class="boardwrap">
     <div class="board">
       <div class="tools"><button class="btn icon-btn outlined" id="tbpos" title="Title block corner"></button>
-      <input type="range" id="zoom" min="0" max="8" value="2" title="Zoom; drag the board to pan, double-click to reset"><button id="zoomlbl" aria-live="polite" disabled>1×</button>
+      <input type="range" id="zoom" min="0" max="8" value="2" title="Zoom, also with the mouse wheel; drag the board to pan, double-click to reset"><button id="zoomlbl" aria-live="polite" disabled>1×</button>
         <button class="btn icon-btn outlined" id="follow" aria-label="Follow the pen" aria-pressed="false" hidden></button></div>
       <div class="seg small" id="fitseg"><button class="btn on" data-fit="sheet">Sheet</button><button class="btn" data-fit="machine">Machine</button></div>
       <svg id="preview" xmlns="http://www.w3.org/2000/svg"><g id="under"></g><g id="strokes"><g id="drawing"></g><g id="tb"></g></g><g id="over"></g></svg>
@@ -556,9 +557,14 @@ function renderPause() {
 function renderSteps() {
   const st = S.state;
   const doneFlags = [st.connected && st.homed, st.origin_set, false, false, false];
-  $('steps').innerHTML = STEPS.map((n, i) =>
-    `<li class="${i === step ? 'active' : ''} ${doneFlags[i] ? 'done' : ''}" data-i="${i}"><b>${i + 1}</b>${n}</li>`).join('');
-  $('steps').querySelectorAll('li').forEach(li => li.onclick = () => showStep(+li.dataset.i));
+  if (!$('steps').firstChild) {   // once, a new button would lose the focus
+    $('steps').innerHTML = STEPS.map((n, i) => `<li><button><b>${i + 1}</b>${n}</button></li>`).join('');
+    $('steps').querySelectorAll('button').forEach((b, i) => b.onclick = () => showStep(i));
+  }
+  [...$('steps').children].forEach((li, i) => {
+    li.className = `${i === step ? 'active' : ''} ${doneFlags[i] ? 'done' : ''}`;
+    li.firstChild.setAttribute('aria-current', i === step ? 'step' : 'false');
+  });
 }
 // what changes the drawing is locked while a plot runs or waits, as PLOT_LOCKED in idraw_server.py
 const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#joining,#fmt,#orient,#pw,#ph,#paperApply,#paperSame,#model,#ownAdd,#ownDel';
@@ -889,7 +895,13 @@ document.addEventListener('click', e => {
 });
 function goField(i, id) { showStep(i); const e = $(id); e.focus(); if (e.select) e.select(); }
 let fitMachine = false;   // false: view fits the paper; true: view fits the machine travel
-$('zoom').oninput = e => { zoomIdx = +e.target.value; $('zoomlbl').textContent = ZOOM[zoomIdx] + '×'; if (zoomIdx <= 2) panX = panY = 0; renderPreview(); };
+$('zoom').oninput = e => zoomTo(+e.target.value);
+function zoomTo(i, fx = .5, fy = .5) {   // what lies at this share of the view stays there
+  i = Math.max(0, Math.min(ZOOM.length - 1, i));
+  const k = 1 - ZOOM[zoomIdx] / ZOOM[i]; panX += (fx - .5) * view[2] * k; panY += (fy - .5) * view[3] * k;
+  if (i <= 2) panX = panY = 0;
+  zoomIdx = i; $('zoom').value = i; $('zoomlbl').textContent = ZOOM[i] + '×'; renderPreview();
+}
 { // with Position, scale, rotation open in the Plot step a drag on the drawing moves it; otherwise a drag pans (above 1x); double-click resets zoom and pan
   const svg = $('preview'); let drag = null, move = null, down = null;
   const mm = e => { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
@@ -928,6 +940,17 @@ $('zoom').oninput = e => { zoomIdx = +e.target.value; $('zoomlbl').textContent =
     svg.classList.toggle('pick', !!p && nearestStroke(p.x, p.y, px(8)) >= 0); }); };
   svg.onpointerleave = () => svg.classList.remove('pick');
   svg.ondblclick = $('zoomlbl').onclick = () => { fitView(); renderPreview(); };
+  // one step per notch of a wheel, whose size differs from system to system: the first turn counts at once, then every 100 px.
+  // Two fingers on a trackpad do the same, and pinching, which comes with ctrlKey and small numbers
+  let turned = 0, last = 0;
+  svg.addEventListener('wheel', e => {
+    e.preventDefault(); if (!S || drag || move) return;
+    const d = e.deltaY * [1, 40, 800][e.deltaMode] * (e.ctrlKey ? 10 : 1);
+    if (e.timeStamp - last > 200 || d * turned < 0) turned = Math.sign(d) * 96;
+    last = e.timeStamp; turned += d; if (Math.abs(turned) < 100) return;
+    const r = svg.getBoundingClientRect();
+    zoomTo(zoomIdx - Math.sign(turned), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); turned = 0;
+  }, {passive: false});
 }
 // command reference: [command, purpose, reply]; '*' = not verified on the DrawCore board
 const REF = [
@@ -1002,14 +1025,26 @@ $('outCancel').onclick = () => $('outDlg').close();
 $('outGo').onclick = () => { $('outDlg').close(); cmd('plot'); };
 $('testFile').onchange = e => { e.target.blur(); cmd('load_test', {name: e.target.value}); };
 $('openBtn').onclick = () => { $('openBtn').blur(); $('openFile').click(); };   // no focus left: Space moves the pen
-$('openFile').onchange = () => {
-  const f = $('openFile').files[0]; if (!f) return;
+function readDrawing(f) {
   const rd = new FileReader();   // base64, so the file keeps its own encoding
   rd.onload = () => cmd('open_svg', {name: f.name, data: rd.result.split(',')[1] || ''});
   rd.onerror = () => { logLine('! Cannot read ' + f.name); showError('Cannot read ' + f.name); };
   rd.readAsDataURL(f);
+}
+$('openFile').onchange = () => {
+  const f = $('openFile').files[0]; if (f) readDrawing(f);
   $('openFile').value = '';      // the same file again fires change again
 };
+// a file dropped anywhere on the page opens, too; left to the browser it would replace the page
+for (const ev of ['dragover', 'dragleave', 'drop']) addEventListener(ev, e => {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  const free = !document.querySelector('dialog[open]');
+  document.querySelector('.board').classList.toggle('drop', free && ev === 'dragover');
+  if (ev === 'dragover') e.dataTransfer.dropEffect = free ? 'copy' : 'none';
+  const files = [...e.dataTransfer.files], f = files.find(f => /\.svg$/i.test(f.name)) || files[0];
+  if (ev === 'drop' && free && f) readDrawing(f);
+});
 $('resetBtn').onclick = () => $('resetDlg').showModal();
 $('resetCancel').onclick = () => $('resetDlg').close();
 $('resetGo').onclick = async () => { $('resetDlg').close(); keepView = false; if ((await cmd('reset')).error) { keepView = true; return; } try { localStorage.clear(); } catch (e) {} location.reload(); };

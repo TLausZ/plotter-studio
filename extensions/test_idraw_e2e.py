@@ -1636,6 +1636,84 @@ def check_focus_ring(page):
     page.evaluate("() => document.activeElement.blur()")
 
 
+def check_steps_by_keyboard(page):
+    """Tab reaches the steps in the order they stand, Enter opens one, and the focus stays there."""
+    page.locator("#steps button").first.focus()
+    page.evaluate("() => cmd('set_unit', {unit: 'cm'})")        # a new snapshot draws the page again
+    for _ in range(3):
+        page.keyboard.press("Tab")
+    assert page.evaluate("() => document.activeElement.textContent") == "4Plot"
+    page.keyboard.press("Enter")
+    assert page.evaluate("() => step") == 3 and page.evaluate("() => document.activeElement.textContent") == "4Plot"
+    assert page.evaluate("() => getComputedStyle(document.activeElement).outlineStyle") == "solid"
+    assert page.evaluate("() => [...document.querySelectorAll('#steps button')].map(b => b.getAttribute('aria-current'))") == ["false"] * 3 + ["step"]
+    page.keyboard.press("Tab")                                  # on into the step
+    assert page.evaluate("() => !!document.activeElement.closest('#panel')")
+    page.locator("#steps li").nth(0).click()                    # with the mouse no focus stays behind
+    assert page.evaluate("() => document.activeElement === document.body")
+
+
+def check_mouse_wheel(page):
+    """The wheel zooms by one step per notch, small or large, and what lies under the pointer stays there."""
+    box, label = page.locator("#preview").bounding_box(), page.locator("#zoomlbl")
+    at = [round(box["x"] + box["width"] * .7), round(box["y"] + box["height"] * .3)]      # events count in whole pixels
+    under = lambda: page.evaluate("""([x, y]) => { const s = $('preview'), p = s.createSVGPoint(); p.x = x; p.y = y;
+        const q = p.matrixTransform(s.getScreenCTM().inverse()); return [q.x, q.y]; }""", at)
+    near = lambda a, b: all(abs(p - q) < 0.05 for p, q in zip(a, b))        # mm
+    page.mouse.move(*at)
+    spot = under()
+    for notch, zoom in ((-4, "1.5×"), (-100, "2×"), (-120, "3×")):
+        page.wait_for_timeout(250)                              # turned slowly
+        page.mouse.wheel(0, notch)
+        expect(label).to_have_text(zoom)
+        assert near(under(), spot), (zoom, spot, under())
+    assert page.locator("#zoom").input_value() == "5"
+    page.wait_for_timeout(250)
+    for _ in range(10):                                         # as a trackpad does: 10 times 30 px are a few steps, not ten
+        page.mouse.wheel(0, -30)
+    expect(label).to_have_text("8×")
+    for notch in range(12):                                     # and back again, further than it goes
+        page.mouse.wheel(0, 120)
+    expect(label).to_have_text("0.5×")
+    page.wait_for_timeout(250)
+    page.mouse.wheel(0, -100)
+    page.wait_for_timeout(250)
+    page.mouse.wheel(0, -100)
+    expect(label).to_have_text("1×")
+    assert near(under(), spot)                                  # the whole sheet, without a pan
+    page.mouse.move(box["x"] + box["width"] + 200, box["y"] + 200)
+    page.mouse.wheel(0, 100)                                    # over the panel it scrolls
+    page.wait_for_timeout(100)
+    expect(label).to_have_text("1×")
+
+
+def check_drop_a_file(page):
+    """An SVG file dropped on the page opens; the browser never gets it, else the page would be gone. Nothing opens behind a dialog."""
+    drag = lambda kind, name="dropped.svg", target="#preview": page.evaluate("""([kind, name, target]) => {
+        const t = new DataTransfer();
+        for (const n of name.split('|')) t.items.add(new File(['<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50"><path stroke="#000" d="M0 0L9 9"/></svg>'], n));
+        return !document.querySelector(target).dispatchEvent(new DragEvent(kind, {dataTransfer: t, bubbles: true, cancelable: true})); }""", [kind, name, target])
+    board = page.locator(".board")
+    for target in ("#preview", "#cli"):
+        assert drag("dragover", target=target)
+        expect(board).to_have_class(re.compile("drop"))
+        assert drag("dragleave", target=target)
+        expect(board).not_to_have_class(re.compile("drop"))
+    page.click("#resetBtn")
+    assert drag("dragover") and drag("drop", "behind.svg")
+    expect(board).not_to_have_class(re.compile("drop"))
+    page.click("#resetCancel")
+    assert drag("dragover") and drag("drop", "notes.txt|dropped.SVG")
+    page.wait_for_function("() => S.svg_name === 'dropped.SVG' && S.page[0] === 50")
+    expect(board).not_to_have_class(re.compile("drop"))
+    assert "behind.svg" not in page.locator("#log").text_content()
+    assert drag("drop", "notes.txt")
+    expect(page.locator("#errText")).to_have_text("Not an SVG file: notes.txt")
+    page.click("#errClose")
+    with open(os.path.join(HERE, "idraw_demo.svg"), "rb") as f:     # the other checks expect the demo
+        page.evaluate("data => cmd('open_svg', {name: 'idraw_demo.svg', data})", base64.b64encode(f.read()).decode())
+
+
 def check_machine_view(page):
     """Machine shows the travel range; without a known range (motors released) it is greyed out,
     Sheet is marked and a click says what to do."""
@@ -1972,7 +2050,7 @@ CHECKS = [check_connect_and_home, check_page_without_internet, check_nothing_is_
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg, check_what_the_file_lacks,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown, check_ports, check_own_plotter, check_board_of_another_kind,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
+          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_steps_by_keyboard, check_mouse_wheel, check_drop_a_file, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
 
 
 def main():

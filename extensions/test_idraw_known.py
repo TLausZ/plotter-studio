@@ -70,20 +70,6 @@ def server(path=None):
         httpd.server_close()
 
 
-# ---------------------------------------------------------------- to test_idraw_e2e
-
-def check_steps_by_keyboard(page):
-    """Tab reaches the steps, Enter opens one."""
-    for _ in range(80):
-        page.keyboard.press("Tab")
-        if page.evaluate("() => !!document.activeElement.closest('#steps') && document.activeElement.textContent.includes('Plot')"):
-            break
-    else:
-        raise AssertionError("80 times Tab, and never on step 4")
-    page.keyboard.press("Enter")
-    assert soon(lambda: page.evaluate("() => step") == 3), "Enter does not open step 4"
-
-
 def run(name, check, *args):
     """Runs one check; True as long as its problem is open."""
     try:
@@ -101,7 +87,7 @@ def main():
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
     checks = [(n.split("_", 1)[1], fn) for n, fn in globals().items() if n.startswith(("test_", "check_")) and callable(fn)]
     checks = [(n, fn) for n, fn in checks if not names or n in names]
-    given(len(checks) >= max(1, len(names)), "unknown name in %s" % names)
+    given(len(checks) >= len(names), "unknown name in %s" % names)      # none at all is fine: nothing is known
     still_open = 0
 
     def settings():                                 # each check starts with empty ones; the user's file is never touched
