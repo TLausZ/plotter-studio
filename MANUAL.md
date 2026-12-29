@@ -96,7 +96,7 @@ It then stands at the top of the list and stays there after a restart. To change
 
 <img src="docs/ui/own-row.png" alt="Model with Wall plotter chosen, the + and the bin beside it" width="479">
 
-Home moves the carriage to the reference corner and sets the origin there. Lift the pen before if it stands on the paper. An AxiDraw has no end switches: push its carriage to the home corner first, Home takes the place where it stands. Until Home, the place where the carriage was when you connected counts as 0/0.
+Home moves the carriage to the reference corner and sets the origin there. While a plot is unfinished, also after Stop, it brings back the origin of that plot; for a new sheet, set the origin in step 2 afterwards. Lift the pen before if it stands on the paper. An AxiDraw has no end switches: push its carriage to the home corner first, Home takes the place where it stands. Until Home, the place where the carriage was when you connected counts as 0/0.
 
 ### Paper
 
@@ -342,11 +342,11 @@ If Plotter Studio itself does not answer, because its window was closed or its c
 
 ## After an interruption
 
-Plotter Studio keeps the open drawing, its place on the sheet, the layers and how far the plot is. After the next start all of it is back, whatever ended the program: a closed window, a crash or a power cut. A file named at the start goes first.
+Plotter Studio keeps the open drawing, its place on the sheet, the layers and how far the plot is. After the next start all of it is back, whatever ended the program: a closed window, a crash or a power cut. A file named at the start goes first. Two Plotter Studios side by side share the files for this, so at most one of the two drawings comes back.
 
 If the plot was cut off, also by a pulled cable, step 1 says how to go on:
 
-<img src="docs/ui/rest.png" alt="Reference in step 1 with the notice: idraw_demo.svg is plotted up to path 4 of 8. The pen may still be on the paper: lift it or take it out before Home. Then Resume in step 4 goes on." width="479">
+<img src="docs/ui/rest.png" alt="Reference in step 1: Home brings back the origin of the unfinished plot; below it the notice: idraw_demo.svg is plotted up to path 4 of 8. The pen may still be on the paper: lift it or take it out before Home. Then Resume in step 4 goes on." width="479">
 
 1. Leave the sheet where it is. Lift the pen off the paper or take it out: Home moves the carriage, and nobody knows whether the pen is still down.
 2. Connect, then Home. It puts the origin back to where it was for the first part of the plot.

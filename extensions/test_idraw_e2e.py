@@ -1540,6 +1540,12 @@ def check_rest_after_a_new_start(page):
     page.evaluate("() => cmd('stop')")
     wait_idle(page)
     done, strokes = page.evaluate("() => [S.progress.i, S.strokes.length]")
+    tab(page, 0)
+    about = page.locator("#panel p", has_text="Home moves the carriage to the reference corner")
+    expect(about).to_contain_text("corner and brings back the origin of the unfinished plot. For a new sheet, set the origin in step 2 afterwards.")
+    click_cmd(page, "button[data-cmd=home]")                                             # so it does after a plain Stop, too
+    wait_idle(page)
+    expect(page.locator("#pos")).to_have_text("X -30.0  Y -20.0")
     tab(page, 3)
     page.locator("#resumeAt").fill("0")                                                  # a line the pen has skipped
     click_cmd(page, "#onlyBtn")
@@ -1566,6 +1572,7 @@ def check_rest_after_a_new_start(page):
     page.evaluate("() => cmd('set_model', {name: 'AxiDraw V3/A4'})")                     # has no end switches
     expect(hint).to_have_text(first + ". Home takes the place where the carriage stands: push it to the home corner first. "
                               "Then set the origin again in step 2, and Resume in step 4 goes on.")
+    expect(about).to_contain_text("corner. The origin of the unfinished plot is not known from there: set it again in step 2 afterwards.")
     page.evaluate("() => cmd('set_model', {name: 'iDraw A4'})")
     session.origin["sim"] = True
     page.click("#connBtn")
@@ -1594,6 +1601,8 @@ def check_rest_after_a_new_start(page):
     page.click("#resumeBtn")
     expect(page).to_have_title(re.compile("^Done"), timeout=30000)
     assert page.evaluate("() => [done, S.state.cut]") == [strokes, None]
+    tab(page, 0)
+    expect(about).to_contain_text("corner and sets the origin there.")
 
 
 def check_cable_pulled(page):

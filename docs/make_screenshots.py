@@ -273,7 +273,7 @@ def ui_crops(page):
     shot("not-connected", clip=around([page.locator(s).bounding_box() for s in ("#steps", "#connPop")]))
     page.evaluate("() => $('connPop').hidePopover()")
     tab(page, 0)
-    page.evaluate("() => { S.state.cut = 'paper'; renderPanel(); }")
+    page.evaluate("() => { S.state.cut = 'paper'; S.state.home_sets = 'plot'; renderPanel(); }")
     shot("rest", group("Reference"))                              # stopped at the pause above, disconnected since
     page.evaluate("() => { S.sim = false; renderPanel(); }")      # as without --sim and with nothing plugged in
     shot("no-plotter", clip=around([page.locator(s).bounding_box() for s in ("#port", "#connBtn", "#panel p:has-text('No plotter found')")]))

@@ -531,7 +531,8 @@ class Session:
                 "origin_set": p.origin_set, "bounds_known": p.bounds_known,
                 "machine_origin": p.machine_origin, "motors_free": p.motors_free,
                 "model": p.model, "profile": p.profile, "busy": p.busy, "pausing": p.pausing, "testing": p.testing,
-                "connected": p.connected, "cut": self.cut, "origin_known": self.corner() is not None,
+                "connected": p.connected, "cut": self.cut,
+                "home_sets": {None: "nothing", (0.0, 0.0): "corner"}.get(self.corner(), "plot"),     # as the origin, see home()
                 "transport": p.transport.name if p.transport else None}
 
     def outside(self, pts, rect):
