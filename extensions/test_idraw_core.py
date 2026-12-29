@@ -1,4 +1,5 @@
 """Self-test for idraw_core: python3 test_idraw_core.py"""
+import io
 import math
 import threading
 import time
@@ -253,10 +254,92 @@ def test_hide_lines_without_strokes():
         layers = core.load_svg(io.StringIO(svg), hiding=True)[2]
         return [round(core.path_length(p)) for layer in layers for p in layer.paths]
     assert load("fill='red'", "fill='white'") == load("", "") == load("", "fill='white'") == [100, 100, 240], load("", "")
-    assert load("fill='red'", "fill='none'") == [240, 240]                              # nothing to cover it with
-    assert load("class='a'", "class='a'", "<style>.a{fill:none;stroke:#000}</style>") == [240, 240]     # fill not known
+    assert load("fill='red'", "fill='none'") == [240]                                   # the upper one cannot be seen, as the box around many icons
+    assert load("fill='none'", "fill='none'") == [240, 240]                             # nothing can be seen: better all than none
     assert load("fill='red'", "fill='white' stroke='black'") == [240]                   # one stroke: a fill only covers
     assert load("stroke='red'", "stroke='black'") == [240, 240]                         # line drawings often give no fill
+
+
+def read(body, hiding=False, head='width="100mm" height="100mm" viewBox="0 0 100 100"'):
+    """Page and lines of a drawing in 1/100 mm, and what load_svg notes about it."""
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" %s>%s</svg>' % (head, body)
+    notes = {}
+    w, h, layers = core.load_svg(io.StringIO(svg), hiding, notes=notes)
+    return (round(w, 2), round(h, 2)), [[(round(x, 2), round(y, 2)) for x, y in p] for layer in layers for p in layer.paths], notes
+
+
+LINE, BOX = '<path %s d="M0 50H100"/>', '<rect %s x="40" y="40" width="20" height="20"/>'
+
+
+def test_style_sheets():
+    """Fill, stroke and display from <style> elements count like attributes; Hide lines shows whether they arrived."""
+    page, want, _ = read(LINE % 'fill="none" stroke="#000"' + BOX % 'fill="#fff" stroke="#000"', True)
+    assert len(want) == 3, want                         # the line in two pieces and the box
+    a, b = "{fill:none;stroke:#000}", "{fill:#fff;stroke:#000}"
+    for sheet, line, box, *around in (
+            ("<style>.a%s.b%s</style>" % (a, b), 'class="a"', 'class="b"'),
+            ("<style><![CDATA[ /* .b{fill:none} */ .x, .a %s #b %s ]]></style>" % (a, b), 'class="z a"', 'id="b"'),
+            ("<style>@import url(x.css); @font-face{font-family:a} @media print{.b{fill:none}} path%s rect%s</style>" % (a, b), "", ""),
+            ("<style>.s path%s.s > g > rect%s g rect{stroke:none}</style>" % (a, b), "", "", '<g class="s"><g>', "</g></g>"),
+            ("<style>rect.b%s.b{fill:none} #c{fill:none} .b{stroke:#111}</style><style>path%s</style>" % (b, a), "", 'class="b"'),
+            ("<style>.a%s.b{fill:none}</style>" % a, 'class="a" stroke="none" fill="red"', 'class="b" style="fill:#fff;stroke:red"'),
+            ("<style>.a%s.b{fill:#fff !important;stroke:red}</style>" % a, 'class="a"', 'class="b" style="mask:url(http://a.b/#c)"'),
+            ("<style>svg%s.b%s[x]{fill:none}</style>" % (a, b), "", 'class="b"')):
+        body = LINE % line + BOX % box
+        assert read(sheet + (around[0] + body + around[1] if around else body), True)[1] == want, (sheet, read(sheet + body, True)[1])
+    assert not read("<style>.c{display:none}</style>" + LINE % 'class="c" stroke="#000"')[1]        # in both modes
+    head = 'width="100mm" height="100mm" viewBox="0 0 100 100" fill="none" stroke="#000"'           # of the root, as icon sets do
+    assert read(LINE % "" + BOX % 'fill="#fff"', True, head)[1] == want
+    assert len(read(LINE % "" + BOX % "", True, head)[1]) == 2
+
+
+def test_what_cannot_be_seen():
+    """It hides nothing and is no line."""
+    line = LINE % 'fill="none" stroke="#000"'
+    empty, only_fill = (read(line + BOX % paint, True)[1] for paint in ('fill="none" stroke="#000"', 'fill="#fff" stroke="none"'))
+    assert len(empty) == 2 and len(only_fill) == 2 and empty != only_fill
+    for clear in ('fill="transparent"', 'fill="#fff" fill-opacity="0"', 'style="fill:#fff;fill-opacity:0%"', 'fill="rgba(1,2,3,0)"',
+                  'fill="rgb(1 2 3 / 0.0)"', 'fill="#fff0"', 'fill="#FFFFFF00"'):
+        assert read(line + BOX % (clear + ' stroke="#000"'), True)[1] == empty, clear
+    for thin in ('stroke="transparent"', 'stroke="#000" stroke-width="0"', 'stroke="#000" stroke-opacity=".0"', 'stroke="#000" style="stroke-width:0px"'):
+        assert read(line + BOX % ('fill="#fff" ' + thin), True)[1] == only_fill, thin
+    for seen in ('fill="rgb(9,9,0)"', 'fill="#ff0"', 'fill="#ffff00"', 'fill="#fff" fill-opacity="0.01"', 'fill="rgba(0,0,0,0.5)"', 'fill="#fff" opacity="0.1"'):
+        assert len(read(line + BOX % (seen + ' stroke="#000"'), True)[1]) == 3, seen
+    box = BOX % 'fill="#fff" stroke="#000"'
+    assert read(line + '<g opacity="0"><g>%s</g></g>' % box, True)[1] == empty[:1]                  # all inside is gone, too
+    assert read(line + '<g stroke-width="0" fill-opacity="0">%s</g>' % box, True)[1] == empty[:1]   # inherited
+    assert len(read(line + '<g stroke-width="0" fill-opacity="0">%s</g>' % box)[1]) == 2            # without Hide lines all is drawn
+
+
+def test_page_size():
+    """Without a size in the file a unit is 1/96 inch, as in a browser, and a note says so."""
+    line, view = '<path stroke="#000" d="M0 48H96"/>', 'viewBox="0 0 192 96"'
+    for head, page, end, unsized in (
+            (view, (50.8, 25.4), 25.4, True), (view + ' width="100%" height="100%"', (50.8, 25.4), 25.4, True),
+            (view + ' width="0" height="auto"', (50.8, 25.4), 25.4, True), ("", (25.4, 12.7), 25.4, True), ('width="50mm"', (25.4, 12.7), 25.4, True),
+            (view + ' width="100mm"', (100, 50), 50, False), (view + ' height="100mm" width="100%"', (200, 100), 100, False),
+            (view + ' width="192" height="96px"', (50.8, 25.4), 25.4, False), ('width="96" height="96"', (25.4, 25.4), 25.4, False)):
+        got, lines, notes = read(line, head=head)
+        assert got == page and lines[0][-1][0] == end and notes["unsized"] is unsized, (head, got, lines, notes)
+    try:
+        read("<g/>", head="")
+        assert False, "a page without a size"
+    except ValueError as err:
+        assert "page size" in str(err)
+
+
+def test_left_out():
+    """What cannot be plotted is counted; <use> with the href of SVG 2 is plotted."""
+    text, image = '<text x="10" y="20">Hello</text>', '<image width="50" height="20" xlink:href="data:image/png;base64,iVBORw0KGgo="/>'
+    curve = '<path stroke="#000" d="M10 10C20 20 30 20 40 10"/>'                                    # a small one is read twice
+    for body, want in (("", {}), (text, {"text": 1}), (text + "<g>%s%s</g>" % (text, image), {"text": 2, "image": 1}),
+                       ("<text> <tspan/></text><g display='none'>%s</g><defs>%s</defs><title>a</title>" % (text, image), {}),
+                       ("<foreignObject><p>Hello</p></foreignObject><foreignObject/>", {"text": 1}),
+                       ("<switch><foreignObject><p>Hello</p></foreignObject>%s</switch>" % text, {"text": 1}),
+                       ("<svg>%s</svg><mask/><marker/>" % curve, {"svg": 1})):
+        assert read(curve + body)[2]["left_out"] == want, (body, read(curve + body)[2])
+    copies = [read('<defs><path id="p" d="M10 10H50" stroke="#000"/></defs><use %s="#p" x="5"/>' % href)[1] for href in ("xlink:href", "href")]
+    assert copies[0] == copies[1] and len(copies[0]) == 1, copies
 
 
 def test_origin_and_stop():
@@ -594,6 +677,10 @@ if __name__ == "__main__":
     test_fill_edges()
     test_lines_on_an_edge()
     test_hide_lines_without_strokes()
+    test_style_sheets()
+    test_what_cannot_be_seen()
+    test_page_size()
+    test_left_out()
     test_origin_and_stop()
     test_raw_tracking()
     test_typed_lines()

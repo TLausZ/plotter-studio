@@ -128,6 +128,7 @@ class Session:
         self.layers = []
         self.svg_name = "(no SVG)"
         self.svg_error = None
+        self.notes = {}                     # left_out and unsized, see core.load_svg
         self.connecting = threading.Lock()
         self.clients = []
         self.log = collections.deque(maxlen=300)
@@ -232,8 +233,9 @@ class Session:
 
     # --- state
     def load_svg(self, path):
+        self.notes = {}
         try:
-            w, h, layers = core.load_svg(path, hiding=self.hiding, progress=self.hiding_progress())
+            w, h, layers = core.load_svg(path, hiding=self.hiding, progress=self.hiding_progress(), notes=self.notes)
             core.sort_layers(layers, self.sorting)
             self.page, self.layers = (w, h), layers
             self.svg_name = os.path.basename(path)
@@ -262,7 +264,7 @@ class Session:
         if path:
             self.load_svg(path)
         else:
-            self.layers, self.svg_name, self.svg_error = [], "(no SVG)", None
+            self.layers, self.svg_name, self.svg_error, self.notes = [], "(no SVG)", None, {}
 
     def open_svg(self, name, data):
         """A file picked in the browser becomes the document. If it cannot be read, the drawing stays."""
@@ -278,11 +280,11 @@ class Session:
         path = os.path.join(tempfile.mkdtemp(dir=self.upload_dir.name), name)
         with open(path, "wb") as f:
             f.write(raw)
-        before = self.page, self.layers, self.svg_name, self.svg_error
+        before = self.page, self.layers, self.svg_name, self.svg_error, self.notes
         self.load_svg(path)
         if self.svg_error:
             err = self.svg_error
-            self.page, self.layers, self.svg_name, self.svg_error = before
+            self.page, self.layers, self.svg_name, self.svg_error, self.notes = before
             return {"error": "Cannot read %s: %s" % (name, err)}
         self.svg_path, self.test_file, self.progress = path, "", None
         return {"ok": True}
@@ -432,6 +434,7 @@ class Session:
             "tf": self.cur_tf(), "content": box,
             "tb_index": len(self.layers) if self.tb_corner != "off" else None,   # stroke layer index of the title block
             "page": self.page, "svg_name": self.svg_name, "svg_error": self.svg_error, "settings_error": self.settings_error,
+            "left_out": self.notes.get("left_out", {}), "unsized": self.notes.get("unsized", False),
             "layers": [{"name": l.name, "enabled": l.enabled, "pause": l.pause, "n": len(l.paths)} for l in placed[:len(self.layers)]]
                       + [{"name": self.tb_layer.name, "enabled": self.tb_corner != "off", "pause": self.tb_layer.pause,
                           "n": len(self.tb_layer.paths) if self.tb_corner != "off" else None}],   # Plot box = title block on/off

@@ -473,9 +473,103 @@ def hide_lines(items, progress=None, beside=0.002):
     return result
 
 
-def load_svg(path, hiding=False, progress=None):
+# --- what the SVG reader of the original does not know, put into the document in the way it does
+
+SVG, XLINK = "{http://www.w3.org/2000/svg}", "{http://www.w3.org/1999/xlink}"
+_ZERO = r"(?:0+\.?0*|\.0+)(?:%|[a-z]+)?"
+_CLEAR = r"transparent|#[\da-f]{3}0|#[\da-f]{6}00|(?:rgb|hsl)a?\((?:[^\s,/]+[\s,/]+){3}" + _ZERO + r"\s*\)"     # colours with alpha 0
+
+
+def _declarations(text):
+    """{"fill": "none", ...} from a style attribute or the body of a CSS rule."""
+    pairs = (d.partition(":") for d in (text or "").split(";"))
+    return {k.strip().lower(): v.replace("!important", "").strip() for k, _, v in pairs if v.strip()}
+
+
+def _style_sheets(svg):
+    """{element: its declarations from the <style> elements}, the more specific rule over the others, then the later one.
+    ponytail: names, classes, ids and what lies in what, as drawing programs write them; a rule with another selector
+    ([attr], :hover, +) or in @media is left out. The package cssselect would know them all."""
+    css = re.sub(r"/\*.*?\*/", "", " ".join(s.text or "" for s in svg.iter(SVG + "style")), flags=re.S)
+    css = re.sub(r"@[^{};]*(?:;|\{(?:[^{}]|\{[^{}]*\})*\})", "", css)
+    rules, found = [], {}
+    for selectors, body in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        for selector in selectors.split(","):
+            path, gap, weight = "", "//", [0, 0, 0]             # weight: ids, classes, names
+            for part in selector.replace(">", " > ").split():
+                known = re.fullmatch(r"([\w-]+|\*)?((?:[.#][\w-]+)*)", part)
+                if part == ">":
+                    gap = "/"
+                    continue
+                if not known:
+                    path = ""
+                    break
+                name, marks = known[1] or "*", re.findall(r"([.#])([\w-]+)", known[2])
+                path += gap + ("*" if name == "*" else "svg:" + name) + "".join(
+                    "[@id='%s']" % v if k == "#" else "[contains(concat(' ', normalize-space(@class), ' '), ' %s ')]" % v for k, v in marks)
+                weight = [a + b for a, b in zip(weight, (known[2].count("#"), known[2].count("."), name != "*"))]
+                gap = "//"
+            if path:
+                rules.append((weight, len(rules), path, _declarations(body)))
+    for _weight, _n, path, declared in sorted(rules):
+        for el in svg.xpath(path, namespaces={"svg": SVG[1:-1]}):
+            found.setdefault(el, {}).update(declared)
+    return found
+
+
+def _restyle(el, style):
+    el.set("style", ";".join("%s:%s" % (k, v) for k, v in style.items() if ":" not in v))     # the reader fails on url(http:...)
+
+
+def _unseen(el, above):
+    """What cannot be seen hides nothing and is no line: fill or stroke none for a shape without colour, opacity or width,
+    display none at opacity 0, which goes for all that lies inside. above: what the element inherits.
+    ponytail: a <use> with such values is not looked at, only the shape it shows"""
+    style = _declarations(el.get("style"))
+    own = {**el.attrib, **style}
+    paint = {k: own[k] for k in ("fill", "stroke", "fill-opacity", "stroke-opacity", "stroke-width") if own.get(k, "inherit") != "inherit"}
+    paint = {**above, **paint} if paint else above
+    zero = lambda v: v and re.fullmatch(_ZERO, v, re.I)
+    if zero(own.get("opacity")):
+        gone = {"display": "none"}
+    elif len(el):
+        gone = {}
+    else:
+        gone = {k: "none" for k in ("fill", "stroke") if zero(paint.get(k + "-opacity")) or re.fullmatch(_CLEAR, paint.get(k, ""), re.I)
+                or k == "stroke" and zero(paint.get("stroke-width"))}
+    if gone:
+        _restyle(el, {**style, **gone})
+    for child in el.iterchildren("*"):
+        _unseen(child, paint)
+
+
+def _prepare(svg, hiding):
+    for el in svg.iter(SVG + "use"):                            # SVG 2 writes it without xlink:
+        if el.get("href"):
+            el.set(XLINK + "href", el.get("href"))
+    for el in list(svg.iter(SVG + "text", SVG + "flowRoot", SVG + "foreignObject")):
+        if not "".join(el.itertext()).strip():                  # nothing is missing without it
+            el.getparent().remove(el)
+        elif el.tag == SVG + "foreignObject" and el.getparent().tag != SVG + "switch":     # there <text> stands beside it
+            el.tag = SVG + "text"                               # text in HTML, as in Mermaid diagrams: passed over in silence
+    sheet = _style_sheets(svg)
+    for el in svg.iter("*"):
+        if el in sheet or re.search(":[^;]*:", el.get("style", "")):
+            _restyle(el, {**sheet.get(el, {}), **_declarations(el.get("style"))})
+    for k, v in {**svg.attrib, **_declarations(svg.get("style"))}.items():      # the reader begins below the root
+        if k in ("fill", "stroke", "fill-rule", "visibility"):
+            for child in svg.iterchildren("*"):
+                if child.get(k) is None:
+                    child.set(k, v)
+    if hiding:
+        _unseen(svg, {})
+
+
+def load_svg(path, hiding=False, progress=None, notes=None):
     """SVG -> (page_w_mm, page_h_mm, [Layer]). hiding: drop the parts of lines that lie
     behind filled shapes drawn later in the document (hidden-line removal); progress: see hide_lines.
+    notes: a dict that gets what the user should know: left_out, {"text": 2, "image": 1}, cannot be plotted;
+    unsized, the document does not say how large it is.
 
     Uses the digest from idraw_deps/idraw2_0internal (resolve transforms, flatten
     curves, parse layer names), which needs lxml. For a platform without idraw_deps:
@@ -487,7 +581,7 @@ def load_svg(path, hiding=False, progress=None):
     for p in (deps, os.path.join(deps, "ink_extensions")):
         if p not in sys.path:
             sys.path.insert(0, p)
-    from idraw2_0internal import digest_svg, plot_warnings
+    from idraw2_0internal import digest_svg
     from idraw2_0internal.plot_utils_import import from_dependency_import
     plot_utils = from_dependency_import("drawcore_plotink.plot_utils")
     simpletransform = from_dependency_import("ink_extensions.simpletransform")
@@ -502,19 +596,35 @@ def load_svg(path, hiding=False, progress=None):
     ref.svg = svg
     w_in = plot_utils.getLengthInches(ref, "width")
     h_in = plot_utils.getLengthInches(ref, "height")
-    if w_in is None or h_in is None:
-        raise ValueError("SVG has no page size in mm or in.")
-    if svg.get("viewBox") is None:
+    _prepare(svg, hiding)
+    box = [float(v) for v in svg.get("viewBox", "").replace(",", " ").split()]
+    if len(box) != 4 or min(box[2:]) <= 0:
+        box = None
+        svg.attrib.pop("viewBox", None)
+    unsized = not (w_in or h_in) or not (w_in and h_in or box)      # None: not given or 100%
+    if unsized and box:                 # taken as px, 96 to an inch, as browsers do with a size without a unit
+        w_in, h_in = box[2] / 96, box[3] / 96
+    elif unsized:
+        w_in = h_in = 1                 # the page reaches as far as the drawing, see below
+    elif box:                           # one of the two is enough
+        w_in, h_in = w_in or h_in * box[2] / box[3], h_in or w_in * box[3] / box[2]
+    if not box:
         # no viewBox: user units are px (1/96 in) per the SVG spec, whatever unit the size has
         # (DrawingBot writes such files); the digest alone would take them as inches
         svg.set("viewBox", "0 0 %.6f %.6f" % (w_in * 96, h_in * 96))
     sx, sy, ox, oy = plot_utils.vb_scale(svg.get("viewBox"), svg.get("preserveAspectRatio"), w_in, h_in)
     mat = simpletransform.parseTransform("scale(%.6E,%.6E) translate(%.6E,%.6E)" % (sx, sy, ox, oy))
 
+    left = {}
+
+    class Left:         # in place of the reader's PlotWarnings, which keeps the first one of each kind only
+        def add_new(self, name, _layer):
+            left[name] = left.get(name, 0) + 1
+
     def read(tol):
+        left.clear()
         # digest_params: [width, height (inch), scale x, y, layer selection (-2 = all), curve tolerance inch]
-        return digest_svg.DigestSVG(default_logging=False).process_svg(
-            svg, plot_warnings.PlotWarnings(), [w_in, h_in, sx, sy, -2, tol], mat)
+        return digest_svg.DigestSVG(default_logging=False).process_svg(svg, Left(), [w_in, h_in, sx, sy, -2, tol], mat)
     digest = read(0.002)
     # Enlarged, the lines a curve became would show their corners: a drawing smaller than 200 mm is read
     # again, as finely as one of 200 mm, if it has curves. Not below 1/100: the page scales by 100 at most,
@@ -526,12 +636,13 @@ def load_svg(path, hiding=False, progress=None):
         digest = read(tol)
     if hiding:
         paths = [p for lyr in digest.layers for p in lyr.paths]
-        # No stroke anywhere, as in many logos: the outlines of the shapes are drawn, as without hiding. A shape
-        # without a fill given is black then, unless a style sheet, which is not read here, says otherwise.
-        bare = not any(p.has_stroke() for p in paths)
-        black = bare and svg.find(".//{http://www.w3.org/2000/svg}style") is None
-        items = [(p.subpaths, str(p.fill).lower() != "none" or black and p.fill is None, p.fill_rule,
-                  bare or p.has_stroke()) for p in paths]
+        filled, drawn = [str(p.fill).lower() != "none" for p in paths], [p.has_stroke() for p in paths]
+        if not any(drawn):
+            # No stroke anywhere, as in many logos: the outlines of the shapes are drawn, those that can be seen if there
+            # are any. A shape without a fill given is black.
+            filled = [f or p.fill is None for f, p in zip(filled, paths)]
+            drawn = filled if any(filled) else [True] * len(paths)
+        items = [(p.subpaths, f, p.fill_rule, d) for p, f, d in zip(paths, filled, drawn)]
         kept = iter(hide_lines(items, progress, tol))
         for lyr in digest.layers:
             for p in lyr.paths:
@@ -546,6 +657,12 @@ def load_svg(path, hiding=False, progress=None):
         name = lyr.name if lyr.name != "__digest-root__" else "(root)"
         layers.append(Layer(name, paths, pause=lyr.props.pause,
                             skip=lyr.props.skip, number=lyr.props.number))
+    if unsized and not box:
+        w_in, h_in = x1, y1
+        if not (0 < w_in < math.inf and 0 < h_in < math.inf):
+            raise ValueError("SVG has no page size.")
+    if notes is not None:
+        notes.update(unsized=unsized, left_out={k: left[k] for k in ("text", "image", "svg") if k in left})
     return w_in * 25.4, h_in * 25.4, layers
 
 

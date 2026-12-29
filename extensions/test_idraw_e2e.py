@@ -1098,6 +1098,27 @@ def check_open_svg(page):
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg' && S.layers[0].name === '1 Frame'")
 
 
+def check_what_the_file_lacks(page):
+    """Step 4 says how many texts and images are left out, and that a file does not say how large it is."""
+    def load(name, body, head='viewBox="0 0 192 96"'):
+        svg = '<svg xmlns="http://www.w3.org/2000/svg" %s><path d="M0 0H96" stroke="#000"/>%s</svg>' % (head, body)
+        return page.evaluate("([name, data]) => cmd('open_svg', {name, data})", [name, base64.b64encode(svg.encode()).decode()])
+    tab(page, 3)
+    msg = page.locator("#panel .msg")
+    load("a.svg", "<text>Hello</text><text>you</text><image/>")
+    expect(msg).to_have_text([re.compile(r"96 units are taken as 1 inch, .* the page 50\.8 × 25\.4 mm\."),
+                              re.compile(r"^2 texts and 1 image are left out, .* Convert text to paths")])
+    assert "error" in load("b.svg", "<g>")                  # cannot be read: the drawing stays, and what is known about it
+    expect(msg).to_have_count(2)
+    load("c.svg", "<image/>", 'width="50mm" height="25mm"')
+    expect(msg).to_have_text(["1 image is left out, only lines can be plotted."])
+    page.evaluate("() => cmd('load_test', {name: S.test_files[0]})")
+    expect(msg).to_have_count(0)
+    with open(os.path.join(HERE, "idraw_demo.svg"), "rb") as f:     # the other checks expect the demo
+        page.evaluate("data => cmd('open_svg', {name: 'idraw_demo.svg', data})", base64.b64encode(f.read()).decode())
+    expect(msg).to_have_count(0)
+
+
 def check_outside_sheet_warning(page):
     """A4 drawing at 1:1 on A6: amber paths, a notice in the Plot step, Start plot asks first."""
     tab(page, 1)
@@ -1875,7 +1896,7 @@ def check_names_are_text(page):
 CHECKS = [check_connect_and_home, check_page_without_internet, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_damaged_settings, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
-          check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
+          check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg, check_what_the_file_lacks,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown, check_ports, check_own_plotter, check_board_of_another_kind,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
 

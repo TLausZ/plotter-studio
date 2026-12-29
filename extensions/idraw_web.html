@@ -609,7 +609,7 @@ function renderPanel() {
     h = hdr('Plot', `${esc(S.svg_name)} · page ${size(S.page)} · paper ${size(S.paper)}`)
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>
         ${adjustHtml()}
-        ${st.origin_set ? '' : `<div class="msg">Origin not set. Go to ${stepLink(1)}, or plot from the current position.</div>`}${outsideMsg()}`)
+        ${fileMsg()}${st.origin_set ? '' : `<div class="msg">Origin not set. Go to ${stepLink(1)}, or plot from the current position.</div>`}${outsideMsg()}`)
       + grp('Layers', `<div class="row" style="margin-bottom:0"><label class="row"><input type="checkbox" id="hiding" ${S.hiding ? 'checked' : ''}> Hide lines behind filled shapes</label></div>
         <div class="row"><label class="row" title="Less travel with the pen up: the order of the paths within a layer changes, the layers keep theirs"><input type="checkbox" id="sorting" ${S.sorting ? 'checked' : ''}> Sort paths</label>${sortHtml()}
         <label class="row" title="Fewer pen lifts: a path that starts where the one before it ends, at most a pen width away, is drawn on without lifting the pen"><input type="checkbox" id="joining" ${S.joining ? 'checked' : ''}> Join paths</label>${joinHtml()}</div>
@@ -691,6 +691,14 @@ function progressText() {
   const s = p.eta == null ? null : Math.round(p.eta);   // whole seconds first, so 59.6 s shows 1:00, not 0:60
   const eta = (s == null || p.i >= p.n) ? '' : ` · ~${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min left`;
   return `path ${p.i} / ${p.n} · ${pct}% done${eta}`;
+}
+// what the drawing lacks: a size, or lines for its text and images
+function fileMsg() {
+  const names = {text: ['text', 'texts'], image: ['image', 'images'], svg: ['drawing inside the drawing', 'drawings inside the drawing']};
+  const kinds = Object.entries(S.left_out), n = kinds.reduce((sum, [, k]) => sum + k, 0);
+  const msg = t => `<div class="msg">${t}</div>`;
+  return (S.unsized ? msg(`The file does not say how large the drawing is. 96 units are taken as 1 inch, as in a browser, which makes the page ${size(S.page)}. If that is wrong, change the scale or choose Fit to paper.`) : '')
+    + (n ? msg(`${kinds.map(([k, m]) => `${m} ${names[k][+(m > 1)]}`).join(' and ')} ${n > 1 ? 'are' : 'is'} left out, only lines can be plotted.${S.left_out.text ? ' Convert text to paths in the drawing program and open the file again.' : ''}`) : '');
 }
 function outsideMsg() {
   if (!S.outside && !S.beyond) return '';

@@ -70,50 +70,6 @@ def server(path=None):
         httpd.server_close()
 
 
-# ---------------------------------------------------------------- to test_idraw_core
-
-def test_use_without_xlink():
-    """SVG 2 writes <use href>, without the xlink: of SVG 1.1."""
-    body = '<defs><path id="p" d="M10 10H50" stroke="#000"/></defs><use %s="#p"/>'
-    want = lines(body % "xlink:href")
-    given(len(want) == 1, want)
-    assert lines(body % "href") == want, "the path is missing"
-
-
-def test_style_sheet():
-    """Fill, stroke and display from a <style> element count like attributes, also for Hide lines."""
-    want = lines(LINE % 'fill="none" stroke="#000"' + BOX % 'fill="#fff" stroke="#000"', hiding=True)
-    given(len(want) == 3, want)                     # the line in two pieces and the box
-    got = lines("<style>.a{fill:none;stroke:#000}.b{fill:#fff;stroke:#000}</style>" + LINE % 'class="a"' + BOX % 'class="b"', hiding=True)
-    assert got == want, "the box hides nothing: %d paths, not %d" % (len(got), len(want))
-    assert not lines("<style>.c{display:none}</style>" + LINE % 'class="c" stroke="#000"'), "an element with display:none is plotted"
-
-
-def test_see_through_shapes():
-    """What cannot be seen hides nothing and is no line."""
-    line = LINE % 'fill="none" stroke="#000"'
-    for see_through in ('fill="transparent"', 'fill="#fff" fill-opacity="0"'):
-        want = lines(line + BOX % 'fill="none" stroke="#000"', hiding=True)
-        assert lines(line + BOX % (see_through + ' stroke="#000"'), hiding=True) == want, "a box with %s hides the line" % see_through
-    for no_line in ('stroke="transparent"', 'stroke="#000" stroke-width="0"', 'stroke="#000" stroke-opacity="0"'):
-        want = lines(line + BOX % 'fill="#fff" stroke="none"', hiding=True)
-        assert lines(line + BOX % ('fill="#fff" ' + no_line), hiding=True) == want, "%s is plotted" % no_line
-
-
-# ---------------------------------------------------------------- to test_idraw_server
-
-def test_what_is_left_out():
-    """Text and images cannot be plotted. The page can tell: a snapshot of a drawing with them differs from
-    one without."""
-    def seen(extra):
-        s = idraw_server.Session(sim=True)
-        s.load_svg(svg_file(LINE % 'stroke="#000"' + extra))
-        return {k: v for k, v in s.snapshot().items() if k != "strokes"}
-    given(seen("") == seen(""), "two snapshots of one drawing differ")
-    for extra in ('<text x="10" y="20">Hello</text>', '<image width="50" height="20" xlink:href="data:image/png;base64,iVBORw0KGgo="/>'):
-        assert seen(extra) != seen(""), "nothing is said about " + extra.split()[0] + ">"
-
-
 # ---------------------------------------------------------------- to test_idraw_e2e
 
 def check_steps_by_keyboard(page):
