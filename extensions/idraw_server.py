@@ -1165,12 +1165,12 @@ def main(argv):
     else:
         sys.exit("Port %s is not free. Choose another one with --port N." % ", ".join(map(str, ports)))
     print("Closing this window ends Plotter Studio and stops a running plot.")
-    ended = threading.Event()
+    ended = []              # not an Event: end() would wait for its lock for ever if it comes while the loop below holds that
 
     def end(sig, _frame):
-        if sig == signal.SIGINT and ended.is_set():
+        if sig == signal.SIGINT and ended:
             sys.exit("Ended at once, the pen may still be down.")
-        ended.set()
+        ended.append(sig)
     for name in ("SIGINT", "SIGHUP", "SIGTERM"):    # Ctrl+C, the terminal window closed (comes more than once), the computer shuts down
         sig = getattr(signal, name, None)           # Windows has no SIGHUP
         if sig and signal.getsignal(sig) != signal.SIG_IGN:     # ignored: started with nohup, or in the background
@@ -1181,13 +1181,13 @@ def main(argv):
         @ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_uint)
         def closed(event):
             if event > 1:                           # 0 and 1 are Ctrl+C and Ctrl+Break
-                ended.set()
+                ended.append(event)
                 time.sleep(10)                      # the end of main() ends the program
             return 0
         ctypes.windll.kernel32.SetConsoleCtrlHandler(closed, 1)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    while not ended.wait(1):                        # Windows sees Ctrl+C only between two waits
-        pass
+    while not ended:
+        time.sleep(.2)
     p = Handler.session.plotter                     # the pen must not stay on the paper
     if p.busy:
         p.stop()
