@@ -360,8 +360,10 @@ class Session:
 
     @property
     def cut(self):
-        """The plot has a rest, but the connection it was drawn with is gone: Home has to bring back its origin first."""
-        return self.unfinished and not (self.plotter.connected and self.plotter.transport is self.link)
+        """The plot has a rest, but the connection it was drawn with is gone: Home has to bring back its origin first.
+        "paper" or "sim", where the first part was drawn, or None."""
+        if self.unfinished and not (self.plotter.connected and self.plotter.transport is self.link):
+            return "sim" if self.origin and self.origin["sim"] else "paper"
 
     @property
     def trying(self):

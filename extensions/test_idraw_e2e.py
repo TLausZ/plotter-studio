@@ -1557,12 +1557,17 @@ def check_rest_after_a_new_start(page):
     assert page.evaluate("() => [S.svg_name, S.placement, S.strokes.length, done]") == ["idraw_demo.svg", "fit", strokes, done]
     tab(page, 0)
     hint = page.locator("#panel .msg")
-    first = "idraw_demo.svg is plotted up to path %d of %d. " % (done, strokes)
-    expect(hint).to_have_text(first + "The pen may still be on the paper: lift it or take it out before Home. Then Resume in step 4 goes on.")
+    first = "idraw_demo.svg is plotted up to path %d of %d" % (done, strokes)
+    expect(hint).to_have_text(first + " in the simulator. After Home, Resume in step 4 goes on.")
+    session = idraw_server.Handler.session
+    session.origin["sim"] = False                                                        # as if it was drawn on paper
+    session.plotter.emit("state")
+    expect(hint).to_have_text(first + ". The pen may still be on the paper: lift it or take it out before Home. Then Resume in step 4 goes on.")
     page.evaluate("() => cmd('set_model', {name: 'AxiDraw V3/A4'})")                     # has no end switches
-    expect(hint).to_have_text(first + "Home takes the place where the carriage stands: push it to the home corner first. "
+    expect(hint).to_have_text(first + ". Home takes the place where the carriage stands: push it to the home corner first. "
                               "Then set the origin again in step 2, and Resume in step 4 goes on.")
     page.evaluate("() => cmd('set_model', {name: 'iDraw A4'})")
+    session.origin["sim"] = True
     page.click("#connBtn")
     expect(page.locator("#status")).to_have_text("ready")
     expect(hint).to_be_visible()
@@ -1582,7 +1587,7 @@ def check_rest_after_a_new_start(page):
     expect(page.locator("#resumeBtn")).to_have_text("Resume from %d" % (done + 1))
     page.click("#resumeBtn")
     expect(page).to_have_title(re.compile("^Done"), timeout=30000)
-    assert page.evaluate("() => [done, S.state.cut]") == [strokes, False]
+    assert page.evaluate("() => [done, S.state.cut]") == [strokes, None]
 
 
 def check_cable_pulled(page):

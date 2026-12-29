@@ -648,9 +648,9 @@ function renderPanel() {
         ${S.tested.includes(st.model) ? '' : '<p>This model has not been run on a real plotter yet. Check axis directions and pen heights with small moves first.</p>'}`)
       + grp('Reference', `<div class="row"><button class="btn filled" data-cmd="home" ${st.connected ? '' : 'disabled'}>Home</button></div>
         <p>Home moves the carriage to the reference corner and sets the origin there. After that the software knows the travel range.</p>
-        ${st.cut && !st.homed ? `<div class="msg">${esc(S.svg_name)} is plotted up to path ${S.progress.i} of ${S.progress.n}. ${S.kind === 'ebb'
-          ? 'Home takes the place where the carriage stands: push it to the home corner first.' : 'The pen may still be on the paper: lift it or take it out before Home.'}
-          Then ${st.origin_known ? '' : `set the origin again in ${stepLink(1)}, and `}Resume in ${stepLink(3)} goes on.</div>` : ''}`);
+        ${st.cut && !st.homed ? `<div class="msg">${esc(S.svg_name)} is plotted up to path ${S.progress.i} of ${S.progress.n}${st.cut === 'sim' ? ' in the simulator. After Home,' : S.kind === 'ebb'
+          ? '. Home takes the place where the carriage stands: push it to the home corner first. Then' : '. The pen may still be on the paper: lift it or take it out before Home. Then'}
+          ${st.origin_known ? '' : `set the origin again in ${stepLink(1)}, and `}Resume in ${stepLink(3)} goes on.</div>` : ''}`);
   } else if (step === 1) {
     const fmts = Object.keys(S.formats).concat(['Custom']);
     h = hdr('Paper', 'Tape the sheet to the table. Choose its size and tell the software where its top-left corner is.')
