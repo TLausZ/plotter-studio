@@ -13,7 +13,6 @@ import tempfile
 import threading
 import time
 import traceback
-import types
 
 from playwright.sync_api import sync_playwright
 
@@ -99,34 +98,6 @@ def test_see_through_shapes():
     for no_line in ('stroke="transparent"', 'stroke="#000" stroke-width="0"', 'stroke="#000" stroke-opacity="0"'):
         want = lines(line + BOX % 'fill="#fff" stroke="none"', hiding=True)
         assert lines(line + BOX % ('fill="#fff" ' + no_line), hiding=True) == want, "%s is plotted" % no_line
-
-
-# ---------------------------------------------------------------- to test_idraw_gcode
-
-def test_time_left():
-    """The time left counts pen lifts and travel: the title block is short, but has 158 paths. At no path more
-    than a fifth of the whole plot off."""
-    s = idraw_server.Session(DEMO, sim=True)
-    p, now, said = s.plotter, [0.0], []
-    p.connect(core.SimTransport(1))
-    strokes, emit = p.strokes_from_layers(s.placed())[0], p.emit
-    given(len(strokes) > 100, "the title block is off")
-
-    def spy(kind, data=None):
-        if kind == "progress" and data["eta"] is not None:
-            said.append((now[0], data["i"], data["eta"]))
-        emit(kind, data)
-
-    def sleep(seconds):                             # time passes with the moves only
-        now[0] += seconds
-    p.emit, clock = spy, lambda: now[0]
-    real, core.time = core.time, types.SimpleNamespace(time=clock, monotonic=clock, sleep=sleep)
-    try:
-        p.plot_strokes(strokes)
-    finally:
-        core.time = real
-    at, i, left = max(said, key=lambda t: abs(now[0] - t[0] - t[2]))
-    assert abs(now[0] - at - left) <= now[0] / 5, "after path %d of %d: %.0f s left, really %.0f s" % (i, len(strokes), left, now[0] - at)
 
 
 # ---------------------------------------------------------------- to test_idraw_server

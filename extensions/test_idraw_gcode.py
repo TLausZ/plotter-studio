@@ -15,6 +15,7 @@ import re
 import tempfile
 import threading
 import time
+import types
 
 import idraw_core as core
 import idraw_server
@@ -397,6 +398,40 @@ def test_pen_in_a_pause():
                     time.sleep(0.001)
                 assert len([d for d in m.drawn if len(d) > 1]) == n, name
                 assert p.profile["pen_down"] == (5.5 if name == "nudged" else 6 if profile in acts else 5), (name, p.profile)
+
+
+def test_time_left():
+    """The time left counts travel and pen moves, too: the title block is short, but has 158 paths. Also for a plotter
+    that takes longer than computed, after a resume, and when the next pen has other feed rates. Never more than a
+    hundredth of the plot off."""
+    s = idraw_server.Session(os.path.join(HERE, "idraw_demo.svg"), sim=True)
+    s.command({"cmd": "set_title_block", "corner": "br"})
+    strokes, pauses = s.plotter.strokes_from_layers(s.placed())
+    assert len(strokes) > 100 and pauses
+    for slow, start, pen in ((1, 0, {}), (1.7, 0, {}), (1, 100, {}), (1, 0, {"feed_draw": 500, "feed_travel": 3000})):
+        p, now, said = core.Plotter(), [0.0], []
+        p.connect(core.SimTransport(1 / slow))
+        p.pen_up()
+
+        def spy(kind, data=None):
+            if kind == "progress":
+                said.append((now[0], data["i"], data["eta"]))
+            elif kind == "pause":
+                p.profile.update(pen)
+                p.resume()
+
+        def sleep(seconds):                             # time passes with the moves only
+            now[0] += seconds
+        p.emit, clock, real = spy, lambda: now[0], core.time
+        core.time = types.SimpleNamespace(time=clock, monotonic=clock, sleep=sleep)
+        try:
+            p.plot_strokes(strokes, pauses, start=start)
+        finally:
+            core.time = real
+        assert [i for _t, i, eta in said if eta is None] == [start, len(strokes)], said     # nothing is known, nothing is left
+        after = [x for x in said if x[2] is not None and (x[1] >= 5 or not pen)]            # layer 2 begins with path 5
+        t, i, eta = max(after, key=lambda x: abs(now[0] - x[0] - x[2]))
+        assert abs(now[0] - t - eta) < now[0] / 100, "after path %d of %d: %.0f s left, really %.0f s" % (i, len(strokes), eta, now[0] - t)
 
 
 def test_random_stops():

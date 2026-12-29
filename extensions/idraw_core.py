@@ -935,7 +935,7 @@ class Plotter:
     Event protocol (queue.Queue of tuples (kind, data)):
       ("log", text)            line for the log (sent commands, hints)
       ("state", None)          state changed: status, x, y, z_up, profile, ...
-      ("progress", dict)       i (finished strokes), n, done/total (mm), eta (s or None)
+      ("progress", dict)       i (finished strokes), n, done/total (mm), eta (s left in this run, None at its start and end)
       ("pause", layer_name)    plot is waiting before this layer, or after pause() (None); UI calls resume() or stop()
       ("timing", dict)         after a finished plot: seconds (without pauses), estimate (s), sim
       ("done", "finished"|"stopped")
@@ -1363,9 +1363,18 @@ class Plotter:
         layer_pauses = layer_pauses or {}
         start = max(0, min(start, len(strokes)))
         end = len(strokes) if end is None else max(start, min(end, len(strokes)))
-        total = sum(path_length(s[0]) for s in strokes)
-        done = sum(path_length(s[0]) for s in strokes[:start])
-        done0 = done
+        lengths = [path_length(s[0]) for s in strokes]
+        total, done = sum(lengths), sum(lengths[:start])
+        # the time left: what this run still has to draw and to travel, in mm, and its pen moves, all counted down path by path.
+        # ponytail: a feed rate of its own, as in the test patterns, is not looked at
+        run = strokes[start:end]
+        spots = [(self.x, self.y)] + [s[0][-1] for s in run]
+        ways = [math.dist(a, s[0][0]) for a, s in zip(spots, run)]
+        left = [sum(lengths[start:end]), sum(ways) + finish_home * math.hypot(*spots[-1]), 2 * len(run)]
+
+        def seconds(draw, travel, lifts):           # with the profile of now, a pause may have brought another
+            return (draw / self.profile["feed_draw"] + travel / self.profile["feed_travel"]) * 60 + lifts * self.pen_seconds
+        computed = 0.0                              # the part done; how much longer it really took, the rest will take, too
         t0 = time.time()
         paused = 0.0                    # seconds waiting in layer pauses, left out of the timing
         x0, y0 = self.x, self.y
@@ -1413,9 +1422,11 @@ class Plotter:
             self.pen_up()
             if cut:
                 break       # not counted: resume draws the interrupted path again from its start
-            done += path_length(pts)
-            elapsed = time.time() - t0 - paused
-            eta = elapsed / (done - done0) * (total - done) if done > done0 else None
+            done += lengths[i]
+            one = lengths[i], ways[i - start], 2
+            left = [a - b for a, b in zip(left, one)]
+            computed += seconds(*one)
+            eta = (time.time() - t0 - paused) / computed * seconds(*left) if i + 1 < end else None
             tell("progress", {"i": i + 1, "n": len(strokes), "done": done, "total": total, "eta": eta})
         stopped = self._stop.is_set()
         self.pen_up()
