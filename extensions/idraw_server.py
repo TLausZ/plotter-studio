@@ -25,7 +25,8 @@ release_motors, lock_motors, motors_off, frame(kind=paper|drawing), test(name), 
 pause (after the current path), resume, set_profile(fields), load_profile(name), save_profile(name),
 delete_profile(name; not Default), set_paper(w,h,
 name,orient), set_pos_mode(mode), set_placement(mode: 1:1|center|fit), set_layer(index,enabled,pause),
-set_model(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|next; next = the corner button), load_test(name from tests/, "" = the document), reset,
+set_model(name), save_plotter(name, w, h: travel in mm, kind: drawcore|grbl|ebb; one of the user's own, chosen at once),
+delete_plotter(name), set_unit(unit), set_title_block(corner: tl|tr|br|bl|off|next; next = the corner button), load_test(name from tests/, "" = the document), reset,
 open_svg(name, data: the file in base64; replaces the document, a file that cannot be read changes nothing).
     plot takes an optional "start" (stroke index) to resume or replot from that path, and an
     optional "end" (stroke index to stop before; start + 1 plots only that path, without layer pauses).
@@ -72,7 +73,8 @@ HTML_FILE = os.path.join(HERE, "idraw_web.html")
 # commands that change the paths or their order: refused while a plot runs or waits, because board,
 # progress and resume count the paths as they were at the start. LOCKED in idraw_web.html matches.
 PLOT_LOCKED = {"set_paper", "set_placement", "set_transform", "move_by", "rotate", "align", "set_layer", "set_hiding",
-               "set_sorting", "set_joining", "load_test", "open_svg", "set_title_block", "set_model", "reset", "delete_profile"}
+               "set_sorting", "set_joining", "load_test", "open_svg", "set_title_block", "set_model", "save_plotter", "delete_plotter",
+               "reset", "delete_profile"}
 
 # the numbers of a pen profile, with the names used in messages. Heights can be negative on a GRBL plotter
 PROFILE_FIELDS = {"pen_up": "Height up", "pen_down": "Height down", "feed_draw": "Drawing speed",
@@ -91,6 +93,8 @@ class Session:
     def __init__(self, svg_path=None, sim=False):
         self.plotter = core.Plotter()
         self.settings = core.load_settings()
+        self.own = self.settings.setdefault("plotters", {})
+        self.plotter.models.update((name, tuple(m)) for name, m in self.own.items())
         if self.settings.get("model") in self.plotter.models:
             self.plotter.model = self.settings["model"]
         self.use_profiles()
@@ -142,6 +146,24 @@ class Session:
         self.profiles.setdefault("Default", dict(default))
         self.profile_name = self.settings.get("last_profile" + self.of_kind, "Default")
         self.plotter.profile = dict(self.profiles.get(self.profile_name, default))
+
+    def choose_model(self, name, new=None):
+        """new: width, height and dialect of a plotter of the user's own, saved under this name."""
+        p = self.plotter
+        old, model = p.models[p.model], new or p.models[name]
+        if p.connected and p.transport.name != "Simulation" and model[2] != old[2]:
+            return {"error": "The board that is connected belongs to %s. Disconnect first to choose %s." % (core.KINDS[old[2]], name)}
+        self.save()                                     # keeps the profile chosen for this kind of plotter
+        if new:
+            self.own[name] = p.models[name] = new
+        if (name, model) != (p.model, old) and old[2] == "drawcore":    # Home has gone by the travel of the other model
+            p.homed = p.origin_set = p.bounds_known = False
+        p.model = name
+        if model[2] != old[2]:
+            self.use_profiles()
+        self.save()
+        p.emit("state", None)
+        return {"ok": True}
 
     # --- events: plotter queue -> every connected browser
     def _pump(self):
@@ -414,7 +436,8 @@ class Session:
             "doc_name": os.path.basename(self.svg_path) if self.svg_path else "",
             "strokes": strokes + block, "keep": 0,      # the page keeps its first n strokes, see Handler._snapshot
             **self.ports(),
-            "models": [[m, core.model_label(m)] for m in p.models], "model_sizes": p.models, "tested": sorted(core.TESTED),
+            "models": [[m, m if m in self.own else core.model_label(m)] for m in p.models], "model_sizes": p.models,
+            "own": list(self.own), "tested": sorted(core.TESTED),
             "formats": core.PAPER_FORMATS,
             "tests": list(core.TESTS), "log": list(self.log),
             "progress": self.progress, "pause_layer": self.pause_layer, "sim": self.sim,
@@ -725,22 +748,35 @@ class Session:
             self.save()
             return {"ok": True}
         if cmd == "set_model":
-            name, kind = a.get("name"), p.dialect
-            if name not in p.models:
+            if a.get("name") not in p.models:
                 return {"error": "Unknown model."}
-            if p.connected and p.transport.name != "Simulation" and p.models[name][2] != kind:
-                return {"error": "The board that is connected belongs to %s. Disconnect first to choose %s." % (core.KINDS[kind], name)}
-            self.save()                                     # keeps the profile chosen for this kind of plotter
-            if name != p.model and kind == "drawcore":      # Home has gone by the travel of the other model
-                p.homed = p.origin_set = p.bounds_known = False
-            p.model = name
-            if p.dialect != kind:
-                self.use_profiles()
+            return self.choose_model(a["name"])
+        if cmd == "save_plotter":
+            name = str(a.get("name") or "").strip()
+            if not name or name in core.MODELS:
+                return {"error": "The plotter needs a name of its own."}
+            try:
+                size = f("w"), f("h")
+            except ValueError:
+                size = 0, 0
+            if min(size) <= 0:
+                return {"error": "Width and height have to be numbers above 0."}
+            if a.get("kind") not in core.KINDS:
+                return {"error": "Unknown board."}
+            return self.choose_model(name, size + (a["kind"],))
+        if cmd == "delete_plotter":
+            name = a.get("name")
+            if name not in self.own:
+                return {"error": "Only plotters of your own can be deleted."}
+            if name == p.model:
+                self.choose_model(next(m for m in core.MODELS if p.models[m][2] == p.dialect))
+            del self.own[name], p.models[name]
+            self.settings.get("time_factor", {}).pop(name, None)
             self.save()
-            p.emit("state", None)
+            self.say("Plotter \"%s\" deleted." % name)
             return {"ok": True}
         if cmd == "reset":
-            # everything but the connection, paper, saved pen profiles and time factor goes back to the defaults
+            # everything but the connection, paper, saved pen profiles, own plotters and time factor goes back to the defaults
             self.unit = "mm"
             self.pos_mode, self.placement = "jog", "1:1"
             self.tf = core.preset("1:1", self.page, self.paper)
@@ -867,7 +903,7 @@ class Handler(BaseHTTPRequestHandler):
         # settings commands change what the preview shows; push a fresh snapshot
         if args.get("cmd") in ("set_paper", "set_placement", "set_layer", "load_profile",
                                "set_unit", "set_pos_mode", "connect", "disconnect", "set_model",
-                               "set_title_block", "save_profile", "delete_profile", "reset", "load_test", "open_svg", "set_hiding", "set_sorting", "set_joining",
+                               "save_plotter", "delete_plotter", "set_title_block", "save_profile", "delete_profile", "reset", "load_test", "open_svg", "set_hiding", "set_sorting", "set_joining",
                                "set_transform", "move_by", "rotate", "align"):
             self.session.broadcast("snapshot", self.session.snapshot())
         err = result.get("error", "")   # after the snapshot: the page adds the line itself

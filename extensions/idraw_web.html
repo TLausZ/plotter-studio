@@ -207,7 +207,7 @@ dialog.dialog{border:0;border-top:4px solid var(--md-primary);max-height:80vh;ov
 .dialog{border-top:4px solid var(--md-amber);background:var(--md-surface-container-high);color:var(--md-on-surface);padding:24px;min-width:280px;max-width:560px;border-radius:28px;box-shadow:var(--e3);outline:0}
 .dialog h3{font:400 24px/32px var(--f);margin:0 0 16px}
 .dialog p{color:var(--md-on-surface-variant);margin:0 0 24px}
-.dialog .tf label{background:var(--md-surface-container-high)} #pausePen,#kindBox{margin-bottom:24px} #pausePen .row>.btn{margin-top:8px}   /* level with the heights, whose labels stand 8 px above */
+.dialog .tf label{background:var(--md-surface-container-high)} #pausePen,#kindBox,#ownBox{margin-bottom:24px} #pausePen .row>.btn{margin-top:8px}   /* level with the heights, whose labels stand 8 px above */
 .dialog .actions{display:flex;justify-content:flex-end;gap:8px}
 dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24px} dialog.busy[open]{display:flex} dialog.busy p{margin:0;font-family:var(--f-mono)} dialog.busy h3{margin-bottom:4px} dialog.busy>div{flex:1} #busyBar{margin:12px 0 0} #busyBar[hidden]{display:none}
 .spinner{width:64px;height:64px;flex:0 0 64px;color:var(--md-primary)}
@@ -246,10 +246,16 @@ dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24
 <div id="errPop" class="pop" popover="manual" role="alert"><button class="btn icon-btn" id="errClose" aria-label="Close"></button><p>Error</p><div id="errText"></div>
   <div id="errStep">Connect again in <button class="link" data-goto="0">step 1</button>.</div></div>
 <dialog id="delDlg" class="dialog">
-  <h3>Delete this profile?</h3>
-  <p><b id="delText"></b> with its heights, feed rates and pen width is removed for good. The profile Default is used afterwards.</p>
+  <h3 id="delTitle"></h3>
+  <p><b id="delText"></b> <span id="delInfo"></span></p>
   <div class="actions"><button class="btn text" id="delCancel">Cancel</button><button class="btn filled" id="delGo">Delete</button></div>
 </dialog>
+<dialog id="ownDlg" class="dialog"><form id="ownForm">
+  <h3>Your own plotter</h3>
+  <p>It joins the list of models. Width and height are the travel of the carriage. If you do not know the board, take any: Connect asks the plotter.</p>
+  <div id="ownBox"></div>
+  <div class="actions"><button class="btn text" type="button" id="ownCancel">Cancel</button><button class="btn filled">Save</button></div>
+</form></dialog>
 <dialog id="kindDlg" class="dialog">
   <h3>Which plotter is it?</h3>
   <p id="kindText"></p>
@@ -268,7 +274,7 @@ dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24
 </dialog>
 <dialog id="resetDlg" class="dialog">
   <h3>Reset everything?</h3>
-  <p>View, placement, layers and origin go back to the defaults. Paper format and orientation, saved pen profiles, the time factor and the connection stay.</p>
+  <p>View, placement, layers and origin go back to the defaults. Paper format and orientation, saved pen profiles, your own plotters, the time factor and the connection stay.</p>
   <div class="actions"><button class="btn text" id="resetCancel">Cancel</button><button class="btn filled" id="resetGo">Reset</button></div>
 </dialog>
 <main class="split">
@@ -369,7 +375,7 @@ function busyOff() {
 }
 $('busyDlg').addEventListener('cancel', e => e.preventDefault());   // Esc does not hide work in progress
 const SNAP_CMDS = ['set_paper', 'set_placement', 'set_layer', 'load_profile', 'set_unit', 'set_pos_mode', 'connect', 'disconnect', 'set_model',
-  'set_title_block', 'save_profile', 'delete_profile', 'reset', 'load_test', 'open_svg', 'set_hiding', 'set_sorting', 'set_joining', 'set_transform', 'move_by', 'rotate', 'align'];   // as in idraw_server.py
+  'save_plotter', 'delete_plotter', 'set_title_block', 'save_profile', 'delete_profile', 'reset', 'load_test', 'open_svg', 'set_hiding', 'set_sorting', 'set_joining', 'set_transform', 'move_by', 'rotate', 'align'];   // as in idraw_server.py
 const busyTitle = (name, args) => name === 'load_test' || name === 'open_svg' ? 'Loading ' + (args.name || S.svg_name)
   : name === 'set_hiding' ? (args.on ? 'Removing hidden lines' : 'Loading all lines') : name === 'set_sorting' ? 'Sorting paths' : name === 'set_joining' ? 'Joining paths' : 'Working';
 async function cmd(name, args) {
@@ -394,8 +400,12 @@ async function cmd(name, args) {
 // the board that answered is of another kind than the chosen model: choose one of its kind, then connect again
 function askModel({error, kind}, port) {
   $('kindText').textContent = error + ' Choose the model that is connected.';
-  $('kindBox').innerHTML = sel('kindModel', 'Model', S.models.filter(([m]) => S.model_sizes[m][2] === kind));
-  $('kindGo').onclick = async () => { $('kindDlg').close(); if (!(await cmd('set_model', {name: $('kindModel').value})).error) cmd('connect', {port}); };
+  $('kindBox').innerHTML = sel('kindModel', 'Model', models(kind));
+  $('kindGo').onclick = async () => {
+    const name = $('kindModel').value, [w, h] = S.model_sizes[name]; $('kindDlg').close();
+    const r = await (S.own.includes(name) ? cmd('save_plotter', {name, w, h, kind}) : cmd('set_model', {name}));   // an own one gets the board that answered
+    if (!r.error) cmd('connect', {port});
+  };
   $('kindDlg').showModal();
 }
 $('kindCancel').onclick = () => $('kindDlg').close();
@@ -500,7 +510,7 @@ function renderSteps() {
   $('steps').querySelectorAll('li').forEach(li => li.onclick = () => showStep(+li.dataset.i));
 }
 // what changes the drawing is locked while a plot runs or waits, as PLOT_LOCKED in idraw_server.py
-const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#joining,#fmt,#orient,#pw,#ph,#paperApply,#paperSame,#model';
+const LOCKED = '[data-pl],[data-al],[data-rot],#plX,#plY,#plS,#plR,[data-layer],#hiding,#sorting,#joining,#fmt,#orient,#pw,#ph,#paperApply,#paperSame,#model,#ownAdd,#ownDel';
 const running = st => st.status === 'plotting' || st.status === 'paused';
 const LOCK_HINT = 'Locked while plotting';
 function lockProfDel() {   // also without redrawing the Pen step, whose other fields stay free while plotting
@@ -550,6 +560,11 @@ function jogHtml(extra = '') {
     <div class="side2"><div class="sizes"><span class="label-medium">Step</span><div class="seg plain">${sizes}</div><span class="mono">${u()}</span></div>${extra}</div></div>
     <div class="hint"><kbd aria-label="Arrow keys">${icon('left')}${icon('up')}${icon('down')}${icon('right')}</kbd> move · <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> step · <kbd>space</kbd> pen · <kbd aria-label="Shift and up">${icon('shift')}${icon('up')}</kbd><kbd aria-label="Shift and down">${icon('shift')}${icon('down')}</kbd> height · <kbd>esc</kbd> stop</div>`;
 }
+// the list of models, the user's own plotters on top; kind: those a board of this kind can be, and the chosen one if it is an own
+function models(kind) {
+  const mine = o => S.own.includes(o[0]), all = S.models.filter(o => !kind || S.model_sizes[o[0]][2] === kind || mine(o) && o[0] === S.state.model), own = all.filter(mine);
+  return own.length ? [{group: 'Your own', options: own}, {group: 'Models', options: all.filter(o => !mine(o))}] : all;
+}
 // Each step is a header plus groups; groups sit side by side and wrap, so everything stays above the fold.
 const grp = (title, body, cls = '') => `<div class="grp ${cls}">${title ? `<h2>${title}</h2>` : ''}${body}</div>`;
 const hdr = (title, text) => `<div class="hdr"><h1>${title}</h1>${text ? `<p>${text}</p>` : ''}</div>`;
@@ -562,7 +577,8 @@ function renderPanel() {
       + grp('Machine', `<div class="row">${sel('port', 'Port', S.ports, cur, 'grow', st.connected ? 'disabled' : '')}
         <button class="btn ${st.connected ? 'outlined' : 'filled'}" data-cmd="${st.connected ? 'disconnect' : 'connect'}" id="connBtn">${st.connected ? 'Disconnect' : 'Connect'}</button></div>
         ${st.connected || S.sim || S.port !== 'Simulation' ? '' : '<p>No plotter found. It appears in the list when you plug it in. Simulation works without a device.</p>'}
-        <div class="row">${sel('model', 'Model', S.models, st.model)}</div>
+        <div class="row">${sel('model', 'Model', models(), st.model)}<button class="btn icon-btn outlined" id="ownAdd" title="Add your own plotter" aria-label="Add your own plotter">${icon('plus')}</button><button
+          class="btn icon-btn outlined" id="ownDel" aria-label="Delete this plotter" ${S.own.includes(st.model) ? 'title="Delete this plotter"' : 'title="Only plotters of your own can be deleted" disabled'}>${icon('trash')}</button></div>
         ${S.tested.includes(st.model) ? '' : '<p>This model has not been run on a real plotter yet. Check axis directions and pen heights with small moves first.</p>'}`)
       + grp('Reference', `<div class="row"><button class="btn filled" data-cmd="home" ${st.connected ? '' : 'disabled'}>Home</button></div>
         <p>Home moves the carriage to the reference corner and sets the origin there. After that the software knows the travel range.</p>`);
@@ -663,7 +679,7 @@ GAINS.forEach(([btn, pop]) => $(pop).addEventListener('beforetoggle', e => {   /
 function estimateHtml() {
   if (!S.strokes.length) return '';
   const t = estimate(), f = S.time_factor || 1;
-  const how = S.time_factor ? `× ${S.time_factor.toFixed(2)} from the last plot on ${S.state.model}` : `not yet measured on ${S.state.model}; acceleration not included`;
+  const how = S.time_factor ? `× ${S.time_factor.toFixed(2)} from the last plot on ${esc(S.state.model)}` : `not yet measured on ${esc(S.state.model)}; acceleration not included`;
   return `<span class="mono body-small" id="est" style="color:var(--md-on-surface-variant)" title="draw ${dur(t.draw)} · travel ${dur(t.travel)} · pen ${dur(t.pen)}; ${how}">≈ ${dur(t.total * f)}</span>`;
 }
 function progressText() {
@@ -761,7 +777,9 @@ function wirePanel() {
   on('plM', 'change', e => { const v = fromU(e.target.value); if (v >= 0) alignMargin = v; else showError(`Margin has to be a number, 0 or more, not "${e.target.value}".`); renderPanel(); });
   on('fmt', 'change', applyPaper); on('orient', 'change', applyPaper); on('paperApply', 'click', applyPaper); on('paperSame', 'click', paperFromDrawing);
   on('prof', 'change', e => cmd('load_profile', {name: e.target.value}));
-  on('profDel', 'click', () => { $('delText').textContent = S.profile_name; $('delDlg').showModal(); }); lockProfDel();
+  on('ownAdd', 'click', ownPlotter);
+  on('ownDel', 'click', () => askDelete('plotter', S.state.model, `is removed from the list for good. The model ${S.models.find(([m]) => !S.own.includes(m) && S.model_sizes[m][2] === S.kind)[0]} is used afterwards.`));
+  on('profDel', 'click', () => askDelete('profile', S.profile_name, 'with its heights, feed rates and pen width is removed for good. The profile Default is used afterwards.')); lockProfDel();
   on('profSave', 'click', async () => { const name = $('profName').value; if (!(await pushProfileFields()).error) cmd('save_profile', {name}); });
   PROFILE_KEYS.forEach(k => on(k, 'change', e => setProfile(k, e.target)));
   P.querySelectorAll('input[name=pm]').forEach(r => r.onchange = () => { cmd('set_pos_mode', {mode: r.value}); S.pos_mode = r.value; renderPosBox(); });
@@ -899,8 +917,28 @@ const REF = [
   };
 }
 // reset: server settings back to the defaults, browser storage cleared, page reloaded
+function askDelete(what, name, info) {   // the bin of a profile and of a plotter
+  $('delTitle').textContent = `Delete this ${what}?`; $('delText').textContent = name; $('delInfo').textContent = info;
+  $('delGo').onclick = () => { $('delDlg').close(); cmd('delete_' + what, {name}); };
+  $('delDlg').showModal();
+}
 $('delCancel').onclick = () => $('delDlg').close();
-$('delGo').onclick = () => { $('delDlg').close(); cmd('delete_profile', {name: $('delText').textContent}); };
+// + beside the models: starts from the chosen model, and changes it if it is one of the user's own
+const BOARDS = [['drawcore', 'DrawCore (iDraw)'], ['grbl', 'GRBL'], ['ebb', 'EiBotBoard (AxiDraw)']];
+function ownPlotter() {
+  const st = S.state, [w, h, kind] = S.model_sizes[st.model], fixed = st.connected && st.transport !== 'Simulation';
+  const len = {suffix: u(), attrs: 'required inputmode="decimal" pattern="(?=.*[1-9])[0-9]+([.,][0-9]+)?" title="A number above 0"'};
+  $('ownBox').innerHTML = `<div class="row">${tf('ownName', 'Name', S.own.includes(st.model) ? st.model : '', {cls: 'grow', mono: false, attrs: 'required maxlength="40" pattern=".*\\S.*"'})}</div>
+    <div class="row">${tf('ownW', 'Width', toU(w), len)}${tf('ownH', 'Height', toU(h), len)}${sel('ownKind', 'Board', BOARDS.filter(([k]) => !fixed || k === kind), kind)}</div>`;
+  $('ownName').oninput = e => { const n = e.target.value.trim(); e.target.setCustomValidity(S.model_sizes[n] && !S.own.includes(n) ? 'A model of the list has this name.' : ''); };
+  $('ownDlg').showModal();
+}
+$('ownCancel').onclick = () => $('ownDlg').close();
+$('ownForm').onsubmit = e => {   // checked by the browser
+  e.preventDefault(); $('ownDlg').close();
+  const mm = id => fromU($(id).value.replace(',', '.'));
+  cmd('save_plotter', {name: $('ownName').value.trim(), w: mm('ownW'), h: mm('ownH'), kind: $('ownKind').value});
+};
 $('outCancel').onclick = () => $('outDlg').close();
 $('outGo').onclick = () => { $('outDlg').close(); cmd('plot'); };
 $('testFile').onchange = e => { e.target.blur(); cmd('load_test', {name: e.target.value}); };
@@ -964,7 +1002,7 @@ function renderPreview() {
     <pattern id="grid5" width="50" height="50" patternUnits="userSpaceOnUse"><path d="M50 0H0V50" fill="none" stroke="var(--mat-line-strong)" stroke-width="${px(1)}"/></pattern></defs>
     <rect class="mat" x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#grid)"/><rect class="mat" x="${x0}" y="${y0}" width="${vw}" height="${vh}" fill="url(#grid5)"/>`;
   if (st.bounds_known) g += `<rect x="${mx}" y="${my}" width="${mw}" height="${mh}" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="${px(1.5)}" stroke-dasharray="${px(6)} ${px(4)}"/>
-    <text x="${mx + mw - px(6)}" y="${my + mh - px(6)}" font-size="${px(12)}" text-anchor="end" fill="rgba(255,255,255,.65)" font-family="var(--f-draft)">${st.model} · ${fmt(mw)} × ${fmt(mh)}</text>`;
+    <text x="${mx + mw - px(6)}" y="${my + mh - px(6)}" font-size="${px(12)}" text-anchor="end" fill="rgba(255,255,255,.65)" font-family="var(--f-draft)">${esc(st.model)} · ${fmt(mw)} × ${fmt(mh)}</text>`;
   g += `<rect x="0" y="0" width="${pw}" height="${ph}" fill="var(--paper)" stroke="rgba(0,0,0,.35)" stroke-width="${px(1)}"/>`;
   g += rulers(pw, ph);
   $('under').innerHTML = g;

@@ -254,6 +254,7 @@ class SerialTransport:
 #    "pos_mode": "jog", "last_port": "...", "last_profile": "Default",
 #    "profiles": {"Default": {pen_up, pen_down, feed_draw, feed_travel, line_width}}}
 #    and the last two once more with _ebb behind the name, for AxiDraw models
+#    "plotters": {"Wall plotter": [900, 600, "grbl"]}, the user's own: width, height, dialect
 
 def load_settings():
     """The saved settings, {} without a file. A damaged file is kept with .damaged behind its name, else the
@@ -949,7 +950,7 @@ class Plotter:
     def __init__(self):
         self.events = queue.Queue()
         self.transport = None
-        self.models = {m: size + (dialect(m),) for m, size in MODELS.items()}
+        self.models = {m: size + (dialect(m),) for m, size in MODELS.items()}      # the server adds the user's own
         self.model = "iDraw A4"     # default for new users; most owners have the small model
         self.x = 0.0
         self.y = 0.0

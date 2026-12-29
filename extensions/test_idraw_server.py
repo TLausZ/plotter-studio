@@ -553,6 +553,52 @@ def connecting():
         assert s.command({"cmd": "set_model", "name": model}) == {"ok": True}, model
 
 
+def own_plotters():
+    """A plotter that is not in the list: name, travel and board, kept in the settings, chosen like a model, and deleted
+    again. The built-in ones stay as they are."""
+    with tempfile.TemporaryDirectory() as folder:
+        keep, core.SETTINGS_FILE = core.SETTINGS_FILE, os.path.join(folder, "settings.json")
+        s = idraw_server.Session(sim=True)
+        p, do = s.plotter, lambda cmd, **a: s.command(dict(a, cmd=cmd))
+        wall = dict(name=" Wall plotter ", w="900,5", h=600, kind="grbl")
+        for wrong in ({"name": " "}, {"name": None}, {"name": "iDraw A4"}, {"w": 0}, {"h": -1}, {"w": "wide"}, {"w": "inf"}, {"kind": "x"}, {"kind": None}):
+            assert "error" in do("save_plotter", **dict(wall, **wrong)) and not s.own and p.model == "iDraw A4", wrong
+        assert do("save_plotter", **wall) == {"ok": True}
+        assert (p.model, p.dialect, p.models[p.model]) == ("Wall plotter", "grbl", (900.5, 600, "grbl"))
+        tested, core.TESTED = core.TESTED, {"iDraw A1"}
+        snap = s.snapshot()
+        core.TESTED = tested
+        assert snap["own"] == ["Wall plotter"] and ["Wall plotter", "Wall plotter"] in snap["models"] and ["iDraw A4", "iDraw A4 (untested)"] in snap["models"]
+        s = idraw_server.Session(sim=True)                  # the next start
+        p = s.plotter
+        assert (p.model, p.models[p.model]) == ("Wall plotter", (900.5, 600, "grbl")) and "Wall plotter" not in core.MODELS
+        assert connect(s, Board(GRBL)) == {"ok": True}
+        p.home()
+        assert s.snapshot()["model_sizes"][p.model][:2] == (900.5, 600) and p.bounds_known
+        assert "error" in do("save_plotter", **dict(wall, kind="ebb")) and s.own["Wall plotter"][2] == p.dialect == "grbl"
+        assert do("save_plotter", **dict(wall, w=800)) == {"ok": True} and p.models[p.model][0] == 800 and len(s.own) == 1      # changed
+        assert "error" in do("delete_plotter", name="iDraw A4") and "error" in do("delete_plotter")
+        s.settings["time_factor"] = {"Wall plotter": 1.2}
+        assert do("delete_plotter", name="Wall plotter") == {"ok": True}
+        assert p.model == "GRBL plotter A4" and "Wall plotter" not in p.models and p.connected
+        do("disconnect")
+        do("save_plotter", **dict(wall, kind="drawcore"))
+        assert p.profile == core.DEFAULT_PROFILE and connect(s, Board(DRAWCORE)) == {"ok": True}
+        p.home()
+        assert "G1 X600.0 Y0 F5000" in p.transport.lines    # Home goes by its own travel
+        do("save_plotter", **dict(wall, kind="drawcore", h=500))
+        assert not p.homed and not p.bounds_known           # it went by the old one
+        do("disconnect")
+        do("set_model", name="AxiDraw V3/A4")
+        assert do("delete_plotter", name="Wall plotter") == {"ok": True} and p.model == "AxiDraw V3/A4"      # another one is chosen
+        s = idraw_server.Session(sim=True)
+        assert not s.own and s.plotter.model == "AxiDraw V3/A4" and not s.settings["time_factor"]
+        s.settings["model"] = "gone"
+        core.save_settings(s.settings)
+        assert idraw_server.Session(sim=True).plotter.model == "iDraw A4"
+        core.SETTINGS_FILE = keep
+
+
 def main():
     tmp = tempfile.TemporaryDirectory()   # empty settings: the user's file is never touched
     idraw_server.core.SETTINGS_FILE = os.path.join(tmp.name, "settings.json")
@@ -639,6 +685,7 @@ def main():
     drawing_reused()
     heights_of_an_axidraw()
     connecting()
+    own_plotters()
     print("ok")
 
 

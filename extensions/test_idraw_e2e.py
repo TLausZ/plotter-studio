@@ -889,7 +889,7 @@ def check_locked_while_plotting(page):
     """What changes the drawing is disabled while a plot runs or waits, in every step, and free afterwards."""
     tab(page, 3)
     ids = {3: ["#hiding", "#sorting", "#joining", "button[data-pl=fit]", "#panel input[data-k=enabled] >> nth=0"],
-           1: ["#fmt", "#orient", "#paperSame"], 0: ["#model"]}
+           1: ["#fmt", "#orient", "#paperSame"], 0: ["#model", "#ownAdd"]}
     header = ["#openBtn", "#testFile", "#resetBtn", "#tbpos"]
     click_cmd(page, "button[data-cmd=plot]")
     expect(page.locator("#overlay")).to_have_class(re.compile("show"), timeout=60000)   # waits before layer 2
@@ -948,7 +948,7 @@ def check_speed_in_the_pen_step(page):
 def check_buttons_level_with_fields(page):
     """A button beside a text field or list stands on the same middle line as the field's box."""
     mid = lambda s: (lambda b: b["y"] + b["height"] / 2)(page.locator(s).bounding_box())
-    for step, field, buttons in ((0, "#port", ["#connBtn"]), (2, "#prof", ["#profSave", "#profDel"]), (3, "#plR", ["button[data-rot='1']"])):
+    for step, field, buttons in ((0, "#port", ["#connBtn"]), (0, "#model", ["#ownAdd", "#ownDel"]), (2, "#prof", ["#profSave", "#profDel"]), (3, "#plR", ["button[data-rot='1']"])):
         tab(page, step)
         if step == 3:
             page.click("#adj summary")
@@ -1250,6 +1250,67 @@ def check_ports(page):
         session.sim, session.settings["last_port"] = True, last
 
 
+def check_own_plotter(page):
+    """+ beside the models adds a plotter with its name, travel and board, and changes it later; the bin deletes it after a
+    question. The built-in models have no bin, and their names are taken."""
+    tab(page, 0)
+    before, window, models = page.evaluate("() => S.state.model"), page.locator("#ownDlg"), lambda: page.evaluate("() => S.own")
+    name = 'Wall <b id=injected>6"</b> & more'
+    expect(page.locator("#ownDel")).to_be_disabled()
+    assert page.locator("#model optgroup").count() == 0
+    page.click("#ownAdd")
+    assert page.evaluate("() => document.activeElement.id") == "ownName"
+    assert [page.input_value(f) for f in ("#ownName", "#ownW", "#ownH", "#ownKind")] == ["", *page.evaluate("m => S.model_sizes[m].slice(0, 2).map(toU)", before), "drawcore"]
+    save = window.get_by_text("Save", exact=True)
+    for field, wrong in (("#ownName", ""), ("#ownName", "  "), ("#ownName", " iDraw A1 "), ("#ownW", "0"), ("#ownW", "0,0"), ("#ownH", "wide"), ("#ownH", "-5")):
+        page.fill("#ownName", name)
+        page.fill("#ownW", "900,5")
+        page.fill("#ownH", "600")
+        page.fill(field, wrong)
+        save.click()
+        assert window.is_visible() and page.evaluate("f => !document.querySelector(f).checkValidity()", field) and not models(), (field, wrong)
+    page.fill("#ownH", "600")
+    page.select_option("#ownKind", "grbl")
+    page.press("#ownW", "Enter")
+    expect(window).to_be_hidden()
+    page.wait_for_function("n => S.state.model === n && S.kind === 'grbl'", arg=name)
+    assert page.evaluate("() => S.model_sizes[S.state.model]") == [900.5, 600, "grbl"]
+    assert page.evaluate("() => [...document.querySelectorAll('#model optgroup')].map(g => [g.label, g.children.length])") == [["Your own", 1], ["Models", len(idraw_core.MODELS)]]
+    assert page.evaluate("() => $('model').selectedOptions[0].textContent") == name
+    click_cmd(page, "button[data-cmd=home]")
+    wait_idle(page)
+    page.wait_for_function("() => S.state.bounds_known")
+    page.click("button[data-fit=machine]")
+    expect(page.locator("#under")).to_contain_text(name + " · 900.5 mm × 600.0 mm")
+    tab(page, 3)
+    expect(page.locator("#est")).to_have_attribute("title", re.compile("not yet measured on " + re.escape(name) + ";"))
+    assert page.locator("#injected").count() == 0
+    tab(page, 0)
+    select_cmd(page, "#unit", "in")
+    page.click("#ownAdd")                                       # one of the user's own: changed under the same name
+    assert [page.input_value(f) for f in ("#ownName", "#ownW", "#ownH", "#ownKind")] == [name, "35.45", "23.62", "grbl"]
+    expect(page.locator("label[for=ownW]")).to_have_text("Width (in)")
+    page.fill("#ownW", "10")
+    save.click()
+    page.wait_for_function("() => S.model_sizes[S.state.model][0] === 254")
+    select_cmd(page, "#unit", "mm")
+    assert models() == [name]
+    page.reload()
+    page.wait_for_function("n => S && S.state.model === n", arg=name)
+    page.click("#ownAdd")
+    page.click("#ownCancel")
+    expect(window).to_be_hidden()
+    page.click("#ownDel")
+    expect(page.locator("#delDlg")).to_contain_text(name + " is removed from the list for good. The model GRBL plotter A4 is used afterwards.")
+    page.click("#delCancel")
+    assert models() == [name]
+    page.click("#ownDel")
+    click_cmd(page, "#delGo")
+    page.wait_for_function("() => !S.own.length && S.state.model === 'GRBL plotter A4'")
+    expect(page.locator("#ownDel")).to_be_disabled()
+    select_cmd(page, "#model", before)
+
+
 def check_board_of_another_kind(page):
     """The board at the port answers as an AxiDraw while an iDraw is chosen: a window says so and offers the models it can be.
     Cancel leaves everything as it was, Connect takes the model and connects."""
@@ -1283,11 +1344,21 @@ def check_board_of_another_kind(page):
         page.evaluate("m => cmd('set_model', {name: m})", before)      # not while this board is connected
         expect(page.locator("#errPop")).to_contain_text("belongs to an AxiDraw. Disconnect first")
         expect(page.locator("#model")).to_have_value("AxiDraw V3/A3")
+        page.click("#ownAdd")                                       # nor does one of the user's own get another board
+        assert page.evaluate("() => [...$('ownKind').options].map(o => o.value)") == ["ebb"]
+        page.click("#ownCancel")
         page.click("#connBtn")
         expect(page.locator("#status")).to_have_text("disconnected")
+        page.evaluate("() => cmd('save_plotter', {name: 'Mine', w: 500, h: 400, kind: 'drawcore'})")       # its board was a guess
+        page.wait_for_function("() => S.state.model === 'Mine'")
+        page.click("#connBtn")
+        expect(page.locator("#kindModel")).to_have_value("Mine")
+        page.click("#kindGo")
+        expect(page.locator("#status")).to_have_text("ready")
+        assert page.evaluate("() => [S.state.model, ...S.model_sizes.Mine]") == ["Mine", 500, 400, "ebb"]
     finally:
         idraw_core.SerialTransport = real
-        page.evaluate("async m => { await cmd('disconnect'); await cmd('set_model', {name: m}); }", before)
+        page.evaluate("async m => { await cmd('disconnect'); await cmd('delete_plotter', {name: 'Mine'}); await cmd('set_model', {name: m}); }", before)
 
 
 def check_resume_from_path(page):
@@ -1778,7 +1849,7 @@ CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, ch
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
-          check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown, check_ports, check_board_of_another_kind,
+          check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown, check_ports, check_own_plotter, check_board_of_another_kind,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
 
 
