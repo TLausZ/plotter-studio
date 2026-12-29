@@ -126,6 +126,9 @@ def check_page_without_internet(page):
         p.goto(page.url)
         for i in range(4):
             tab(p, i)
+            other = p.evaluate("""() => [...document.querySelectorAll('.mono')].filter(e => !getComputedStyle(e).fontFamily.startsWith('"Roboto Mono"'))
+                .map(e => e.outerHTML)""")
+            assert not other, other
         fonts = p.evaluate("""() => Promise.all(['500 14px Roboto', '14px "Roboto Mono"', '14px Barlow', '14px "IBM Plex Mono"']
             .map(async f => (await document.fonts.load(f)).map(face => face.status).join()))""")
         assert fonts == ["loaded"] * 4, fonts
