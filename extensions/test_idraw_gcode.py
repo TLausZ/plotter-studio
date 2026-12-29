@@ -165,16 +165,17 @@ def test_replay():
 
 class Board:
     """pyserial stand-in: GRBL with a planner buffer. A line is answered once it fits into the
-    buffer, not once it is done. fault: {number of the G1 line: "error"|"ALARM"|"silent"|"cable"}."""
+    buffer, not once it is done. fault: {number of the G1 line: "error"|"ALARM"|"silent"|"cable"}.
+    grbl: a plain GRBL 1.1 instead of a DrawCore; what it says is from its interface.md."""
     PLANNER = 15
+    timeout = property(lambda self: 0.02, lambda self, _seconds: None)      # open() asks for a whole second
 
-    def __init__(self, fault=None):
-        self.fault = fault or {}
+    def __init__(self, fault=None, grbl=False):
+        self.fault, self.grbl = fault or {}, grbl
         self.queue = collections.deque()    # end times of the buffered moves
         self.out, self.lines, self.n = collections.deque(), [], 0
         self.x = self.y = self.z = 0.0
         self.closed = self.alarm = False
-        self.timeout = 0.02
 
     def write(self, data):
         if self.closed:
@@ -187,11 +188,15 @@ class Board:
         if line == "?":
             self.out.append((now, b"<Alarm>\r\n" if self.alarm else b"<Idle>\r\n"))
         elif line == "v":
-            reply = b"DrawCore V2.31\r\n"
+            reply = b"DrawCore V2.31\r\n" if not self.grbl else b"error:9\r\n" if self.alarm else b"error:2\r\n"
+        elif line in ("$I", "$$"):
+            for text in ("[VER:1.1h.20190830:]", "[OPT:V,15,128]") if line == "$I" else ("$0=10", "$1=25", "$132=200.000"):
+                self.out.append((now, text.encode() + b"\r\n"))
         elif self.alarm and line != "$X":
             reply = b"error:9\r\n"
         elif line == "$X":
             self.alarm = False
+            self.out.append((now, b"[MSG:Caution: Unlocked]\r\n"))
         elif line.startswith("G1"):
             self.n += 1
             f = self.fault.get(self.n)
@@ -257,10 +262,10 @@ def paths(n, points=3):
 
 
 def test_open_stays_in_step():
-    """The status query at connect is answered with two lines; the second must not be taken for
-    the answer to the next command, or every error is blamed on the wrong line."""
-    for alarm in (False, True):
-        board = Board()
+    """Some questions are answered with several lines; none of them must be taken for the answer to the next
+    command, or every error is blamed on the wrong line."""
+    for grbl, alarm in ((False, False), (False, True), (True, False), (True, True)):
+        board = Board(grbl=grbl)
         board.alarm = alarm
         class Serial:
             Serial = staticmethod(lambda: board)
@@ -268,10 +273,12 @@ def test_open_stays_in_step():
         keep, core._import_serial = core._import_serial, lambda: Serial
         try:
             t = core.SerialTransport("fake")
-            assert t.open().startswith("DrawCore")
+            assert core.board_dialect(t.open()) == ("grbl" if grbl else "drawcore")
         finally:
             core._import_serial = keep
         assert not board.alarm
+        assert t.send("$$") == "$0=10\n$1=25\n$132=200.000" and t.send("G90") == "ok"
+        assert t.send("v").startswith("DrawCore") if not grbl else t.send("?") == "<Idle>"
         board.fault = {1: "error"}
         try:
             t.send("G1 X1 Y1 F1000")

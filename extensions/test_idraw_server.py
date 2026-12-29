@@ -499,6 +499,55 @@ def heights_of_an_axidraw():
         core.SETTINGS_FILE = keep
 
 
+def connecting():
+    """Nothing is connected after an error, and its port is closed. The answer of the board has to fit the chosen model, else
+    it would move along the wrong axes. One connection at a time, and the model stays of its kind while it lasts."""
+    A4 = {"drawcore": "iDraw A4", "grbl": "GRBL plotter A4", "ebb": "AxiDraw V3/A4"}
+    for kind, model in A4.items():
+        for version in (DRAWCORE, EBB, GRBL):
+            s, board, real = idraw_server.Session(sim=True), Board(version), core.board_dialect(version)
+            p, do = s.plotter, lambda cmd, **a: s.command(dict(a, cmd=cmd))
+            do("set_model", name=model)
+            answer = connect(s, board)
+            if real != kind:
+                assert answer["kind"] == real and model in answer["error"] and core.KINDS[real] in answer["error"], answer
+                assert not p.connected and p.status == "disconnected" and board.closed and not board.lines, (model, version)
+                assert do("set_model", name=A4[real]) == {"ok": True} and connect(s, board) == {"ok": True}    # what the page does
+                continue
+            assert answer == {"ok": True} and p.connected and not board.closed
+            for other in A4.values():
+                assert ("error" in do("set_model", name=other)) == (other != model) and p.model == model, (model, other)
+            second = Board(version)
+            assert connect(s, second) == {"ok": True} and "already" in connect(s, second, "/dev/cu.other")["error"]
+            assert not second.lines and not board.closed and p.transport is board
+            p.home()
+            for m in p.models:                              # the same kind in another size, the travel for Home changes
+                if m != model and p.models[m][2] == kind:
+                    assert p.homed and do("set_model", name=m) == {"ok": True} and p.homed == (kind != "drawcore"), m
+                    break
+    assert core.load_settings()["last_port"] == "/dev/cu.test"
+
+    class Dies(Board):
+        def send(self, *_a, **_k):
+            raise IOError("cable")
+    s, board = idraw_server.Session(sim=True), Dies(DRAWCORE)
+    s.command({"cmd": "set_model", "name": "iDraw A4"})
+    assert "cable" in connect(s, board)["error"] and not s.plotter.connected and board.closed
+
+    class Slow(Board):
+        def open(self):
+            opened.append(self)
+            time.sleep(0.1)
+            return super().open()
+    opened, board = [], Slow(DRAWCORE)                      # clicked twice before the board has answered
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(lambda _: connect(s, board), range(4))) == [{"ok": True}] * 4 and opened == [board]
+    s.command({"cmd": "disconnect"})
+    assert board.closed and connect(s, None, "Simulation") == {"ok": True}
+    for model in A4.values():                               # the simulator takes every kind
+        assert s.command({"cmd": "set_model", "name": model}) == {"ok": True}, model
+
+
 def main():
     tmp = tempfile.TemporaryDirectory()   # empty settings: the user's file is never touched
     idraw_server.core.SETTINGS_FILE = os.path.join(tmp.name, "settings.json")
@@ -584,6 +633,7 @@ def main():
     drawing_sent_when_changed()
     drawing_reused()
     heights_of_an_axidraw()
+    connecting()
     print("ok")
 
 

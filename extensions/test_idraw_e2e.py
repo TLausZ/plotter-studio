@@ -1198,6 +1198,46 @@ def check_model_dropdown(page):
     select_cmd(page, "#model", before)
 
 
+def check_board_of_another_kind(page):
+    """The board at the port answers as an AxiDraw while an iDraw is chosen: a window says so and offers the models it can be.
+    Cancel leaves everything as it was, Connect takes the model and connects."""
+    class Port(idraw_core.SimTransport):
+        name = "/dev/cu.usbserial-1"
+        list_ports = staticmethod(lambda: [Port.name])
+
+        def __init__(self, _port):
+            super().__init__()
+            self.version = "EBBv13_and_above EB Firmware Version 2.7.0"
+    window, before, real = page.locator("#kindDlg"), page.evaluate("() => S.state.model"), idraw_core.SerialTransport
+    page.click("#connBtn")
+    expect(page.locator("#connBtn")).to_have_text("Connect")
+    idraw_core.SerialTransport = Port
+    try:
+        page.reload()
+        page.select_option("#port", Port.name)
+        for button in ("#kindCancel", "#kindGo"):
+            page.click("#connBtn")
+            expect(window).to_be_visible()
+            expect(page.locator("#kindText")).to_contain_text("%s belongs to an AxiDraw, the chosen model is %s." % (Port.name, before))
+            expect(page.locator("#errPop")).to_be_hidden()
+            models = page.evaluate("() => [...$('kindModel').options].map(o => o.value)")
+            assert models == [m for m in idraw_core.MODELS if m.startswith("AxiDraw")], models
+            page.select_option("#kindModel", "AxiDraw V3/A3")
+            page.click(button)
+            expect(window).to_be_hidden()
+            expect(page.locator("#status")).to_have_text("disconnected" if button == "#kindCancel" else "ready")
+            assert page.evaluate("() => S.state.model") == (before if button == "#kindCancel" else "AxiDraw V3/A3")
+        expect(page.locator("#log")).to_contain_text("> EM,1,1")
+        page.evaluate("m => cmd('set_model', {name: m})", before)      # not while this board is connected
+        expect(page.locator("#errPop")).to_contain_text("belongs to an AxiDraw. Disconnect first")
+        expect(page.locator("#model")).to_have_value("AxiDraw V3/A3")
+        page.click("#connBtn")
+        expect(page.locator("#status")).to_have_text("disconnected")
+    finally:
+        idraw_core.SerialTransport = real
+        page.evaluate("async m => { await cmd('disconnect'); await cmd('set_model', {name: m}); }", before)
+
+
 def check_resume_from_path(page):
     """After a stop the Run group offers a slider and Resume; the plot continues from the picked path."""
     tab(page, 3)
@@ -1686,7 +1726,7 @@ CHECKS = [check_connect_and_home, check_nothing_is_silent_without_connection, ch
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg,
-          check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown,
+          check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown, check_board_of_another_kind,
           check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
 
 

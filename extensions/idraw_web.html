@@ -207,7 +207,7 @@ dialog.dialog{border:0;border-top:4px solid var(--md-primary);max-height:80vh;ov
 .dialog{border-top:4px solid var(--md-amber);background:var(--md-surface-container-high);color:var(--md-on-surface);padding:24px;min-width:280px;max-width:560px;border-radius:28px;box-shadow:var(--e3);outline:0}
 .dialog h3{font:400 24px/32px var(--f);margin:0 0 16px}
 .dialog p{color:var(--md-on-surface-variant);margin:0 0 24px}
-.dialog .tf label{background:var(--md-surface-container-high)} #pausePen{margin-bottom:24px} #pausePen .row>.btn{margin-top:8px}   /* level with the heights, whose labels stand 8 px above */
+.dialog .tf label{background:var(--md-surface-container-high)} #pausePen,#kindBox{margin-bottom:24px} #pausePen .row>.btn{margin-top:8px}   /* level with the heights, whose labels stand 8 px above */
 .dialog .actions{display:flex;justify-content:flex-end;gap:8px}
 dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24px} dialog.busy[open]{display:flex} dialog.busy p{margin:0;font-family:var(--f-mono)} dialog.busy h3{margin-bottom:4px} dialog.busy>div{flex:1} #busyBar{margin:12px 0 0} #busyBar[hidden]{display:none}
 .spinner{width:64px;height:64px;flex:0 0 64px;color:var(--md-primary)}
@@ -249,6 +249,12 @@ dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24
   <h3>Delete this profile?</h3>
   <p><b id="delText"></b> with its heights, feed rates and pen width is removed for good. The profile Default is used afterwards.</p>
   <div class="actions"><button class="btn text" id="delCancel">Cancel</button><button class="btn filled" id="delGo">Delete</button></div>
+</dialog>
+<dialog id="kindDlg" class="dialog">
+  <h3>Which plotter is it?</h3>
+  <p id="kindText"></p>
+  <div class="row" id="kindBox"></div>
+  <div class="actions"><button class="btn text" id="kindCancel">Cancel</button><button class="btn filled" id="kindGo">Connect</button></div>
 </dialog>
 <dialog id="outDlg" class="dialog">
   <h3>Plot outside the sheet?</h3>
@@ -317,6 +323,7 @@ const JOG = {mm:[1,10,50], cm:[0.1,1,5], in:[0.05,0.5,2]};
 let S = null;            // snapshot from the server
 let step = 0;
 let jogIdx = 1;
+let portPick = null;     // the port chosen by hand, kept when the step is drawn again
 let done = 0;            // strokes plotted so far
 let pick = null;         // path picked on the board or with the slider (index) for Resume and Plot this path; null = follow the progress
 let adjOpen = false, alignRef = 'sheet', alignMargin = 10, rotStep = 90;   // placement details: open, align to sheet or margin, margin in mm, rotation step
@@ -379,11 +386,19 @@ async function cmd(name, args) {
     if (j.error?.startsWith('Busy') && !flashStatus()) return j;
     if (j.error) {   // after the snapshot, which writes the log again
       logLine('! ' + j.error);
-      if (!/^(Not connected|Busy)/.test(j.error)) showError(j.error, name === 'connect');
+      if (j.kind) askModel(j, args.port); else if (!/^(Not connected|Busy)/.test(j.error)) showError(j.error, name === 'connect');
     }
     return j;
   } finally { busyOff(); }
 }
+// the board that answered is of another kind than the chosen model: choose one of its kind, then connect again
+function askModel({error, kind}, port) {
+  $('kindText').textContent = error + ' Choose the model that is connected.';
+  $('kindBox').innerHTML = sel('kindModel', 'Model', S.models.filter(([m]) => S.model_sizes[m][2] === kind));
+  $('kindGo').onclick = async () => { $('kindDlg').close(); if (!(await cmd('set_model', {name: $('kindModel').value})).error) cmd('connect', {port}); };
+  $('kindDlg').showModal();
+}
+$('kindCancel').onclick = () => $('kindDlg').close();
 // errors stay in a window over the board until it is closed: the last three, each once
 let errs = [];
 function showError(text, link) {   // link: the connection failed, step 1 helps
@@ -542,7 +557,7 @@ function renderPanel() {
   const st = S.state, pr = st.profile;
   let h = '';
   if (step === 0) {
-    const cur = S.sim && !st.connected ? 'Simulation' : (st.transport || (S.ports[1] || 'Simulation'));
+    const cur = st.transport || (S.ports.includes(portPick) ? portPick : S.sim ? 'Simulation' : S.ports[1] || 'Simulation');
     h = hdr('Connect', `Drawing: <b>${esc(S.svg_name)}</b>${S.svg_error ? ' <span style="color:var(--md-error)">(' + esc(S.svg_error) + ')</span>' : ''}`)
       + grp('Machine', `<div class="row">${sel('port', 'Port', S.ports, cur, 'grow', st.connected ? 'disabled' : '')}
         <button class="btn ${st.connected ? 'outlined' : 'filled'}" data-cmd="${st.connected ? 'disconnect' : 'connect'}" id="connBtn">${st.connected ? 'Disconnect' : 'Connect'}</button></div>
@@ -734,6 +749,7 @@ function wirePanel() {
   P.querySelectorAll('[data-rstep]').forEach(b => b.onclick = () => { rotStep = +b.dataset.rstep; renderPanel(); });
   P.querySelectorAll('[data-layer]').forEach(c => c.onchange = () => cmd('set_layer', {index: +c.dataset.layer, [c.dataset.k]: c.checked}));
   const on = (id, ev, fn) => { const e = $(id); if (e) e.addEventListener(ev, fn); };
+  on('port', 'change', e => { portPick = e.target.value; });
   on('model', 'change', e => cmd('set_model', {name: e.target.value}));
   // set on click, not on the async toggle event: a re-render in between would fold it again
   P.querySelectorAll('#adj summary').forEach(el => el.onclick = () => { adjOpen = !el.parentNode.open; saveView(); });

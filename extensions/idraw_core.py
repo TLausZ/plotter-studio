@@ -51,7 +51,7 @@ PAPER_FORMATS = {  # mm, landscape (width, height)
     "A1": (841, 594), "A2": (594, 420), "A3": (420, 297),
     "A4": (297, 210), "A5": (210, 148), "Letter": (279.4, 215.9),
 }
-MODELS = {  # travel in mm (x, y)
+MODELS = {  # travel in mm (x, y); dialect() tells the commands from the name
     # iDraw (DrawCore board, GRBL dialect with Z as the pen); values from idraw2_0_conf.py
     "iDraw A4": (300, 210), "iDraw A3": (430, 297), "iDraw A2": (594, 432),
     "iDraw A1": (864, 594), "iDraw A0": (1189, 841),
@@ -75,6 +75,16 @@ def dialect(model):
     return "ebb" if model.startswith("AxiDraw") else "grbl" if model.startswith("GRBL") else "drawcore"
 
 
+KINDS = {"drawcore": "an iDraw", "grbl": "a GRBL plotter", "ebb": "an AxiDraw"}     # the dialects as messages name them
+
+
+def board_dialect(version):
+    """What a board understands, by its answer at connect. None: the simulator takes everything."""
+    if version.endswith("(sim)"):
+        return None
+    return "drawcore" if version.startswith("DrawCore") else "ebb" if version.startswith("EBB") else "grbl"
+
+
 def model_label(model):
     """Marks the untested ones, as soon as there is a tested one to tell them from."""
     return model if model in TESTED or not TESTED else model + " (untested)"
@@ -94,6 +104,13 @@ REPLY_SLACK = 15.0  # s: a reply may arrive this much later than the expected mo
 
 class LinkLost(IOError):
     """No reply from the board, or the serial port failed: the connection is dropped."""
+
+
+class OtherBoard(IOError):
+    """The board at the port understands other commands than the chosen model."""
+    def __init__(self, text, dialect):
+        super().__init__(text)
+        self.dialect = dialect
 
 
 def _import_serial():
@@ -185,21 +202,20 @@ class SerialTransport:
         s.rts = False   # do not reset the board on open
         s.dtr = False
         s.open()
+        self.ser = s        # from here on close() closes the port, also if there is no plotter
         s.write(b"$B\r")  # flush, as the original does
         s.readline()
         s.readline()
-        s.reset_input_buffer()
-        s.write(b"v\r")
-        v = s.readline().decode("ascii", "replace").strip()
-        if not v.startswith(("DrawCore", "EBB")):
-            s.reset_input_buffer()      # plain GRBL answers "v" with an error; ask for $I
-            s.write(b"$I\r")
+        for question in (b"v\r", b"v\r", b"$I\r"):     # v twice, as the original does; plain GRBL knows only $I
+            s.reset_input_buffer()
+            s.write(question)
             v = s.readline().decode("ascii", "replace").strip()
-            s.readline()                # the ok after the [VER:...] line
-            if not v.startswith("["):
-                s.close()
-                raise IOError("No DrawCore, EBB or GRBL on %s (reply: %r)" % (self.port, v))
-        self.ser = s
+            if v.startswith(("DrawCore", "EBB", "[VER:")):
+                break
+        else:
+            raise IOError("No DrawCore, EBB or GRBL on %s (reply: %r)" % (self.port, v))
+        while v.startswith("[") and s.readline().strip() not in (b"ok", b""):
+            pass                                        # [OPT:...], then ok
         self.version = v
         if not v.startswith("EBB"):
             status = self.send("?")
@@ -213,27 +229,29 @@ class SerialTransport:
             self.ser = None
 
     def send(self, line, seconds=0.0, timeout=None):
-        """Send one line, return the reply. seconds is the expected move time. The board answers
-        when a line fits into its buffer (15 or 16 moves in GRBL), so the reply may have to wait for
-        an earlier, longer move: the limit is the time of the last 32 lines plus REPLY_SLACK
-        (or timeout, if given), then LinkLost is raised."""
+        """Send one line, return the reply, all lines of it: what is left would be taken for the reply to the next
+        line. seconds is the expected move time. The board answers when a line fits into its buffer (15 or 16 moves
+        in GRBL), so the reply may have to wait for an earlier, longer move: the limit is the time of the last 32
+        lines plus REPLY_SLACK (or timeout, if given), then LinkLost is raised."""
         self._recent.append(seconds)
         limit = timeout if timeout is not None else sum(self._recent) + REPLY_SLACK
         deadline = time.time() + limit
-        resp = ""
+        reply, part = [], ""
         try:
             self.ser.write((line + "\r").encode("ascii"))
-            while not resp and time.time() < deadline:
-                resp = self.ser.readline().decode("ascii", "replace").strip()
+            while time.time() < deadline and part.lower() != "ok" and not part.startswith(("error", "ALARM", "!")):
+                part = self.ser.readline().decode("ascii", "replace").strip()
+                if part:
+                    reply.append(part)
+                elif reply:
+                    break       # nothing more for a second: a few queries, like v, end without an ok
         except (OSError, ValueError) as err:   # cable pulled, port closed
             raise LinkLost("Serial port failed after %s: %s" % (line, err))
-        if not resp:
+        if not reply:
             raise LinkLost("No reply to %s within %d s." % (line, limit))
-        if line.startswith(("$B", "$QP", "$QT", "?")):
-            self.ser.readline()  # these queries return data followed by an ok
-        if resp.startswith(("error", "ALARM", "!")):    # "!" is the EBB error prefix
-            raise IOError("%s -> %s" % (line, resp))
-        return resp
+        if reply[-1].startswith(("error", "ALARM", "!")):    # "!" is the EBB error prefix
+            raise IOError("%s -> %s" % (line, reply[-1]))
+        return "\n".join(reply[:-1] if len(reply) > 1 and reply[-1].lower() == "ok" else reply)
 
 
 # ---------------------------------------------------------------- Settings
@@ -937,6 +955,7 @@ class Plotter:
     def __init__(self):
         self.events = queue.Queue()
         self.transport = None
+        self.models = {m: size + (dialect(m),) for m, size in MODELS.items()}
         self.model = "iDraw A4"     # default for new users; most owners have the small model
         self.x = 0.0
         self.y = 0.0
@@ -973,22 +992,32 @@ class Plotter:
 
     @property
     def dialect(self):
-        return dialect(self.model)
+        return self.models[self.model][2]
 
     @property
     def pen_seconds(self):
         return PEN_SECONDS.get(self.dialect, Z_SECONDS)
 
     def connect(self, transport):
-        version = transport.open()
-        self.transport = transport
-        self.log("Connected to %s: %s" % (transport.name, version))
-        if self.model not in TESTED:
-            self.log("%s has not been run on a real plotter yet: verify axis directions and the pen with small moves first." % self.model)
-        if self.dialect == "ebb":
-            self._send("EM,1,1")  # motors on, 16x microstepping
-        else:
-            self._send("G90")  # absolute coordinates, permanently
+        """Raises an exception if the port cannot be opened, nothing answers there or the wrong board (OtherBoard);
+        then nothing is connected and the port is closed."""
+        try:
+            version = transport.open()
+            board = board_dialect(version)
+            if board not in (None, self.dialect):
+                raise OtherBoard("The board at %s belongs to %s, the chosen model is %s." % (transport.name, KINDS[board], self.model), board)
+            self.transport = transport
+            self.log("Connected to %s: %s" % (transport.name, version))
+            if self.model not in TESTED:
+                self.log("%s has not been run on a real plotter yet: verify axis directions and the pen with small moves first." % self.model)
+            if self.dialect == "ebb":
+                self._send("EM,1,1")  # motors on, 16x microstepping
+            else:
+                self._send("G90")  # absolute coordinates, permanently
+        except Exception:
+            self.transport = None
+            transport.close()
+            raise
         self._set_status("ready")
         return version
 
@@ -1066,7 +1095,7 @@ class Plotter:
                 # ponytail: homing sequence taken from the original (manual_cmd machine_origin):
                 # $H, then a relative move of y_bounds along machine X. Verify orientation and
                 # sign on the device and correct here.
-                my = MODELS[self.model][1]
+                my = self.models[self.model][1]
                 if self.model == "iDraw A4":
                     my -= 5     # the original moves 5 mm less on this model
                 self._send("G91")
@@ -1135,7 +1164,7 @@ class Plotter:
                 # after homing the head is at the home corner: the origin corner shifted by
                 # the y travel (see home()); the origin itself is unchanged
                 mx, my = self.machine_origin
-                self.x, self.y = mx, my + MODELS[self.model][1]
+                self.x, self.y = mx, my + self.models[self.model][1]
                 self.homed = self.bounds_known = True
                 self.motors_free = False
             elif u == "$1=254" or u == "$SLP":

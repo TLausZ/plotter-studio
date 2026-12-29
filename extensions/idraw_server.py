@@ -14,7 +14,8 @@ HTTP interface (all JSON, used by idraw_web.html; usable by other clients too):
                          pause, done, error (see Plotter docstring in idraw_core).
                          A snapshot here leaves out strokes this connection has already got: keep
                          is how many of the first strokes stay as they are, strokes are those after them
-    POST /api/cmd        {"cmd": name, ...args}; reply {"ok": true} or {"error": text}
+    POST /api/cmd        {"cmd": name, ...args}; reply {"ok": true} or {"error": text}. connect adds the
+                         "kind" (dialect in idraw_core) of the board if the chosen model is of another one
     Requests from other websites are refused (403), see Handler._refused.
 
 Commands: connect(port), disconnect, home, jog(dx,dy in mm), goto(x,y), raw(line), pen_up,
@@ -89,7 +90,8 @@ class Session:
     def __init__(self, svg_path=None, sim=False):
         self.plotter = core.Plotter()
         self.settings = core.load_settings()
-        self.plotter.model = self.settings.get("model", "iDraw A4")
+        if self.settings.get("model") in self.plotter.models:
+            self.plotter.model = self.settings["model"]
         self.use_profiles()
         self.sim = sim
         self.unit = self.settings.get("unit", "mm")
@@ -113,6 +115,7 @@ class Session:
         self.layers = []
         self.svg_name = "(no SVG)"
         self.svg_error = None
+        self.connecting = threading.Lock()
         self.clients = []
         self.log = collections.deque(maxlen=300)
         self.settings_error = None
@@ -375,7 +378,7 @@ class Session:
         shape, placed = self.shape(), self.placed()
         rects = [(0, 0, self.paper[0], self.paper[1])]      # the sheet, and the machine travel when known
         if p.bounds_known:
-            mw, mh = core.MODELS[p.model]
+            mw, mh, _ = p.models[p.model]
             rects.append((p.machine_origin[0], p.machine_origin[1], p.machine_origin[0] + mw, p.machine_origin[1] + mh))
         n = len(self.layers)
         strokes, off, box, travel = self.drawing(placed[:n], rects, shape)
@@ -402,7 +405,7 @@ class Session:
             "doc_name": os.path.basename(self.svg_path) if self.svg_path else "",
             "strokes": strokes + block, "keep": 0,      # the page keeps its first n strokes, see Handler._snapshot
             "ports": ["Simulation"] + core.SerialTransport.list_ports(),
-            "models": [[m, core.model_label(m)] for m in core.MODELS], "model_sizes": core.MODELS, "tested": sorted(core.TESTED),
+            "models": [[m, core.model_label(m)] for m in p.models], "model_sizes": p.models, "tested": sorted(core.TESTED),
             "formats": core.PAPER_FORMATS,
             "tests": list(core.TESTS), "log": list(self.log),
             "progress": self.progress, "pause_layer": self.pause_layer, "sim": self.sim,
@@ -447,12 +450,17 @@ class Session:
             return {"error": "Not while plotting: wait for the end or press Stop."}
         if cmd == "connect":
             port = a.get("port", "Simulation")
-            t = core.SimTransport() if port == "Simulation" else core.SerialTransport(port)
-            try:
-                p.connect(t)
-            except Exception as err:
-                return {"error": str(err)}
+            with self.connecting:               # a second click or another page waits here, and finds the plotter connected
+                if p.connected:
+                    return {"ok": True} if p.transport.name == port else {"error": "%s is connected already, disconnect it first." % p.transport.name}
+                try:
+                    p.connect(core.SimTransport() if port == "Simulation" else core.SerialTransport(port))
+                except core.OtherBoard as err:
+                    return {"error": str(err), "kind": err.dialect}
+                except Exception as err:
+                    return {"error": str(err)}
             self.settings["last_port"] = port
+            self.save()
             return {"ok": True}
         if cmd == "disconnect":
             p.disconnect()
@@ -708,10 +716,15 @@ class Session:
             self.save()
             return {"ok": True}
         if cmd == "set_model":
-            if a.get("name") not in core.MODELS:
+            name, kind = a.get("name"), p.dialect
+            if name not in p.models:
                 return {"error": "Unknown model."}
+            if p.connected and p.transport.name != "Simulation" and p.models[name][2] != kind:
+                return {"error": "The board that is connected belongs to %s. Disconnect first to choose %s." % (core.KINDS[kind], name)}
             self.save()                                     # keeps the profile chosen for this kind of plotter
-            p.model, kind = a["name"], p.dialect
+            if name != p.model and kind == "drawcore":      # Home has gone by the travel of the other model
+                p.homed = p.origin_set = p.bounds_known = False
+            p.model = name
             if p.dialect != kind:
                 self.use_profiles()
             self.save()

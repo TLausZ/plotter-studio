@@ -191,39 +191,6 @@ def test_time_left():
 
 # ---------------------------------------------------------------- to test_idraw_server
 
-def test_failed_connect():
-    """"Connection failed" means that there is none, here with an AxiDraw at the port and an iDraw chosen."""
-    s = idraw_server.Session(sim=True)
-    answer = connect(s, Board(EBB))
-    assert "error" not in answer or not s.plotter.connected, "connected after the error " + answer["error"]
-
-
-def test_connect_twice():
-    """Connect from a second page closes the first port, or is refused."""
-    s, first = idraw_server.Session(sim=True), Board(DRAWCORE)
-    given(connect(s, first) == {"ok": True}, "connect")
-    assert "error" in connect(s, Board(DRAWCORE)) or first.closed, "the first port stays open, nobody can close it"
-
-
-def test_board_of_another_kind():
-    """A GRBL board with an iDraw chosen would move along the wrong axes: refused, or a line in the log names both."""
-    s = idraw_server.Session(sim=True)
-    given(s.plotter.model.startswith("iDraw"), s.plotter.model)
-    answer = connect(s, Board(GRBL))
-    assert "error" in answer or soon(lambda: any("GRBL" in l and "iDraw" in l for l in list(s.log)), 0.5), "connected without a word"
-
-
-def test_model_changed_while_connected():
-    """A board gets commands of its own kind only, also after another model is chosen."""
-    s, board = idraw_server.Session(sim=True), Board(DRAWCORE)
-    given(connect(s, board) == {"ok": True}, "connect")
-    s.command({"cmd": "set_model", "name": "AxiDraw V3/A4"})
-    s.command({"cmd": "jog", "dx": 10, "dy": 0})
-    given(soon(lambda: not s.plotter.busy), "the jog does not end")
-    foreign = [l for l in board.lines if re.match(r"[A-Z]{2},", l)]
-    assert not foreign, "a DrawCore board gets " + " ".join(foreign)
-
-
 def test_what_is_left_out():
     """Text and images cannot be plotted. The page can tell: a snapshot of a drawing with them differs from
     one without."""
