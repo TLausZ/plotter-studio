@@ -81,6 +81,7 @@ def reset(page):
     select_cmd(page, "#fmt", "A4")
     select_cmd(page, "#orient", "landscape")
     wait_paper(page, "A4", 297, 210)
+    page.evaluate("() => cmd('set_title_block', {corner: 'br'})")       # off for a new user
     tab(page, 3)
     page.click("button[data-pl='1:1']")
     tab(page, 0)
@@ -1125,11 +1126,11 @@ def check_reset_button(page):
     wait_paper(page, "A3", 420, 297)                     # paper stays
     assert page.evaluate("() => S.placement") == "1:1"
     expect(page.locator("#zoomlbl")).to_have_text("1×")
-    expect(page.locator("#tbpos")).to_have_attribute("data-corner", "br")
+    expect(page.locator("#tbpos")).to_have_attribute("data-corner", "off")
     expect(page.locator("#status")).to_have_text("ready")   # connection stays
     tab(page, 3)
-    for box in page.locator("#panel input[data-k=enabled]").all():
-        expect(box).to_be_checked()
+    for i, box in enumerate(page.locator("#panel input[data-k=enabled]").all()):
+        expect(box).to_be_checked(checked=i < 2)            # not the title block
     expect(page.locator("#panel input[data-k=pause]").nth(0)).not_to_be_checked()   # "1 Frame"
     expect(page.locator("#panel input[data-k=pause]").nth(1)).to_be_checked()       # "!2 Detail red"
     assert page.evaluate("() => Object.keys(localStorage)") == ["view"]   # only the new page's own view

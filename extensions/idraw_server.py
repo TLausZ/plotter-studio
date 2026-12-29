@@ -112,7 +112,7 @@ class Session:
         self.paper_name = self.settings.get("paper_name", "A4")
         self.orient = self.settings.get("orient", "landscape")
         self.pos_mode = self.settings.get("pos_mode", "jog")
-        self.tb_corner = self.settings.get("tb_corner", "br")   # title block: tl, tr, br, bl or off
+        self.tb_corner = self.settings.get("tb_corner", "off")  # title block: tl, tr, br, bl or off
         self.tb_last = self.settings.get("tb_last", "br")       # where turning it on puts it: the box, or the corner button from off
         self.hiding = bool(self.settings.get("hiding", False))  # hidden-line removal on load
         self.sorting = bool(self.settings.get("sorting", False))  # paths sorted for less travel
@@ -565,6 +565,9 @@ class Session:
                 p.pen_up()
             return self.run(go)
         if cmd == "plot":
+            if not any(lyr.paths for lyr in self.layers):       # the title block alone is no plot
+                return {"error": "The drawing has no lines to plot." if self.svg_name != "(no SVG)" else
+                        "No drawing is open. Open SVG at the top opens one, or drop the file on the page."}
             strokes, pauses = p.strokes_from_layers(self.placed())
             if not strokes:
                 return {"error": "No paths selected."}
@@ -793,7 +796,7 @@ class Session:
             self.tf = core.preset("1:1", self.page, self.paper)
             for lyr in self.layers:
                 lyr.enabled, lyr.pause = not lyr.skip, lyr.name.startswith("!")
-            self.tb_corner, self.tb_layer.enabled = "br", True
+            self.tb_corner, self.tb_last, self.tb_layer.enabled = "off", "br", True
             p.origin_set = False
             self.save()
             p.emit("state", None)

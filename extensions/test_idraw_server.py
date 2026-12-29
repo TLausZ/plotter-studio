@@ -53,12 +53,26 @@ def open_svg():
     send = lambda name, raw: cmd("open_svg", name=name, data=base64.b64encode(raw).decode())
     with open(os.path.join(HERE, "idraw_demo.svg"), "rb") as f:
         demo = f.read()
+    assert snap()["tb_corner"] == "off" and not snap()["strokes"]        # a new user plots only the own drawing
+    cmd("set_title_block", corner="br")
+    assert snap()["strokes"] and cmd("plot")["error"].startswith("No drawing is open.")     # not the title block alone
     cmd("set_title_block", corner="off")
     for on in (True, False):
         assert cmd("set_hiding", on=on) == {"ok": True}      # nothing loaded: no crash
     assert snap()["svg_name"] == "(no SVG)" and snap()["doc_name"] == ""
     assert send("../a/Zu\u0308rich<b>.svg", demo) == {"ok": True}
     assert snap()["svg_name"] == snap()["doc_name"] == "Z\u00fcrich_b_.svg", snap()["svg_name"]
+    cmd("set_title_block", corner="br")
+    for i in (0, 1):
+        cmd("set_layer", index=i, enabled=False)
+    assert cmd("plot") == {"error": "Not connected."}         # all layers switched off by hand: the title block alone is meant
+    cmd("set_title_block", corner="off")
+    assert cmd("plot") == {"error": "No paths selected."}
+    empty = b'<svg xmlns="http://www.w3.org/2000/svg" width="9mm" height="9mm">%s</svg>'
+    for body in (b"", b"<text>Hello</text>"):
+        assert send("empty.svg", empty % body) == {"ok": True}
+        assert cmd("plot") == {"error": "The drawing has no lines to plot."}, body
+    assert send("Z\u00fcrich_b_.svg", demo) == {"ok": True}
     assert layers()[:2] == ["1 Frame", "!2 Detail red"]
     assert "error" in send("broken.svg", b"<svg") and "error" in send("x.txt", demo)
     assert "error" in cmd("open_svg", name="x.svg", data="***") and "error" in cmd("open_svg", name="x.svg")
