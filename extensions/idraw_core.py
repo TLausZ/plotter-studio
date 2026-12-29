@@ -21,7 +21,7 @@ Coordinates and units:
 - Document mm, origin at the top-left corner of the paper, x to the right, y down.
   The UI and all paths use this system exclusively.
 - G-code sent to the firmware: X = -y, Y = -x (mapping taken from the original plugin,
-  see the analysis document in the project folder). Only _move_abs knows this mapping.
+  see the analysis document in the project folder). Only _turn knows this mapping.
 - Z absolute in mm: small = pen up (0.5), large = pen down (5.0).
 - Feed rates in mm/min, as GRBL expects.
 
@@ -961,7 +961,7 @@ class Plotter:
         self.bounds_known = False   # False after aligning by hand
         self.machine_origin = (0.0, 0.0)  # home corner in current document mm
         self.motors_free = False
-        self._rel = False           # True after a hand-typed G91 (see _track)
+        self._undo = set()          # G90 and G21, to send before the next move after a G91 or G20 typed by hand
         self.status = "disconnected"  # disconnected, ready, moving, plotting, paused, error
         self.profile = dict(DEFAULT_PROFILE)
         self._stop = threading.Event()
@@ -1037,8 +1037,17 @@ class Plotter:
     def _feed(self):
         return self.profile["feed_travel"] if self.z_up else self.profile["feed_draw"]
 
+    def _turn(self, a, b):
+        """Document to machine axes and back. The axis mapping lives here: X = -y, Y = -x on an iDraw, as in the original."""
+        return (-b, -a) if self.dialect == "drawcore" else (a, b)
+
+    def _absolute(self):
+        for line in sorted(self._undo):
+            self._send(line)
+        self._undo = set()
+
     def _move_abs(self, x, y, feed=None):
-        """Move to document (x, y) mm. The axis mapping lives here."""
+        """Move to document (x, y) mm."""
         feed = feed or self._feed()
         dist = math.hypot(x - self.x, y - self.y)
         if dist < 0.005:
@@ -1052,14 +1061,8 @@ class Plotter:
             b = steps(x - y) - steps(self.x - self.y)
             self._send("SM,%d,%d,%d" % (max(1, round(seconds * 1000)), a, b), seconds=seconds)
         else:
-            if self._rel:               # a hand-typed G91 is still modal in the firmware
-                self._send("G90")
-                self._rel = False
-            if self.dialect == "drawcore":
-                # document -> machine mapping as in the original: X = -y, Y = -x
-                self._send("G1 X%.3f Y%.3f F%d" % (-y, -x, feed), seconds=seconds)
-            else:
-                self._send("G1 X%.3f Y%.3f F%d" % (x, y, feed), seconds=seconds)
+            self._absolute()
+            self._send("G1 X%.3f Y%.3f F%d" % (*self._turn(x, y), feed), seconds=seconds)
         self.x, self.y = x, y
         self.emit("state", None)
 
@@ -1072,6 +1075,7 @@ class Plotter:
             # with the time: without it the next move starts while the servo is still on its way
             self._send("SP,0,%d" % (PEN_SECONDS["ebb"] * 1000), seconds=PEN_SECONDS["ebb"])
         else:
+            self._absolute()
             self._send("G1 Z%.2f F%d" % (z_mm, Z_RATE), seconds=Z_SECONDS)
         self.z = z_mm
 
@@ -1090,6 +1094,7 @@ class Plotter:
                 # ponytail: homing sequence taken from the original (manual_cmd machine_origin):
                 # $H, then a relative move of y_bounds along machine X. Verify orientation and
                 # sign on the device and correct here.
+                self._absolute()
                 my = self.models[self.model][1]
                 if self.model == "iDraw A4":
                     my -= 5     # the original moves 5 mm less on this model
@@ -1151,54 +1156,81 @@ class Plotter:
         self._set_status("ready")
 
     def _track(self, line):
-        """Update x, y, z_up, origin and flags from one G-code / $ line (GRBL subset).
-        Handles G0/G1 (also bare axis words), G90/G91, G92, $H, $1=254/255, $SLP, $RST."""
-        u = line.upper().replace(" ", "")
-        if u.startswith("$"):
-            if u == "$H":
-                # after homing the head is at the home corner: the origin corner shifted by
-                # the y travel (see home()); the origin itself is unchanged
-                mx, my = self.machine_origin
-                self.x, self.y = mx, my + self.models[self.model][1]
-                self.homed = self.bounds_known = True
-                self.motors_free = False
-            elif u == "$1=254" or u == "$SLP":
-                self.motors_free = True
-                self.bounds_known = False
-                if u == "$SLP":
-                    self.homed = False
-            elif u == "$1=255":
-                self.motors_free = False
-            elif u.startswith("$RST"):
-                self.homed = self.origin_set = self.bounds_known = False
-            self.emit("state", None)
-            return
-        words = dict((w[0], float(w[1:])) for w in re.findall(r"[A-Z]-?\d*\.?\d+", u))
-        g = words.get("G")
-        if g == 90:
-            self._rel = False
-        elif g == 91:
-            self._rel = True
-        elif g == 92:
-            # machine X = -y, Y = -x; the new value is declared at the current spot
-            nx, ny = -words.get("Y", -self.x), -words.get("X", -self.y)
+        """Follow a line typed by hand, so that position, pen, origin and motors stay right: G0 to G3, G90/G91, G20/G21, G92,
+        $J=, $H, $1=254/255, $SLP, $RST, on an AxiDraw SM, XM and EM. What moves the carriage and does not say where to
+        makes the position unknown."""
+        u = re.sub(r"\(.*?\)|;.*", "", line.upper()).replace(" ", "")
+        if self.dialect == "ebb":
+            self._track_ebb(*u.split(","))
+        elif u == "$H":                     # at the home corner; the origin itself is unchanged
             mx, my = self.machine_origin
-            self.machine_origin = (mx + (nx - self.x), my + (ny - self.y))
-            self.x, self.y = nx, ny
-            self.origin_set = True
-        elif g in (0, 1) or (g is None and ("X" in words or "Y" in words or "Z" in words)):
-            if self._rel:
-                self.x -= words.get("Y", 0.0)
-                self.y -= words.get("X", 0.0)
-            else:
-                if "Y" in words:
-                    self.x = -words["Y"]
-                if "X" in words:
-                    self.y = -words["X"]
-            if "Z" in words:
-                self.z_up = words["Z"] < (self.profile["pen_up"] + self.profile["pen_down"]) / 2
-                self.z = None if self._rel else words["Z"]
+            self.x, self.y = mx, my + (self.models[self.model][1] if self.dialect == "drawcore" else 0)     # see home()
+            self.homed = self.bounds_known = True
+            self.motors_free = False
+        elif u in ("$1=254", "$SLP"):
+            self.motors_free = True
+            self.bounds_known = False
+            if u == "$SLP":
+                self.homed = False
+        elif u == "$1=255":
+            self.motors_free = False
+        elif u.startswith("$RST"):
+            self._lost(line)
+        elif u.startswith("$J=") or u[:1] != "$":
+            self._track_gcode(line, u.replace("$J=", ""), jog=u.startswith("$J="))
         self.emit("state", None)
+
+    def _track_gcode(self, line, u, jog):
+        words = [(k, float(v)) for k, v in re.findall(r"([A-Z])([-+]?(?:\d+\.?\d*|\.\d+))", u)]
+        g, to = {v for k, v in words if k == "G"}, {k: v for k, v in words if k in "XYZ"}
+        modes = set(self._undo)
+        for typed, back in ((91, "G90"), (20, "G21")):
+            if typed in g:
+                modes.add(back)
+            elif int(back[1:]) in g:
+                modes.discard(back)
+        if not jog:                         # there G91 and G20 are for this line only
+            self._undo = modes
+        to = {k: v * (25.4 if "G21" in modes else 1) for k, v in to.items()}
+        at = dict(zip("XY", self._turn(self.x, self.y)))
+        if g & {10, 28, 30, 38.2, 38.3, 38.4, 38.5, 53, 55, 56, 57, 58, 59, 92.1, 92.2, 92.3}:
+            self._lost(line)
+        elif 92 in g:                       # the new values are declared at the current spot
+            x, y = self._turn(to.get("X", at["X"]), to.get("Y", at["Y"]))
+            mx, my = self.machine_origin
+            self.machine_origin = (mx + x - self.x, my + y - self.y)
+            self.x, self.y = x, y
+            if "X" in to or "Y" in to:
+                self.origin_set = True
+            if "Z" in to:
+                self.z = None
+        elif to:
+            rel = "G90" in modes
+            self.x, self.y = self._turn(*(to.get(k, 0) + at[k] if rel else to.get(k, at[k]) for k in "XY"))
+            if "Z" in to:
+                self.z = to["Z"] if not rel else None if self.z is None else self.z + to["Z"]
+                self.z_up = None if self.z is None else abs(self.z - self.profile["pen_up"]) < abs(self.z - self.profile["pen_down"])
+
+    def _track_ebb(self, name, *args):
+        n = [int(a) for a in args if re.fullmatch(r"-?\d+", a)]
+        if name in ("SM", "XM") and len(n) > 1:
+            a, b = n[1], n[2] if len(n) > 2 else 0
+            if name == "XM":                # its two distances are along x and y
+                a, b = a + b, a - b
+            self.x += (a + b) / 2 / EBB_STEPS_PER_MM
+            self.y += (a - b) / 2 / EBB_STEPS_PER_MM
+        elif name == "EM" and n:            # ponytail: the coarser steps of EM,2 to EM,5 are not followed
+            self.motors_free = n[0] == 0
+            if self.motors_free:
+                self.bounds_known = False
+        elif name in ("SP", "TP", "SC", "S2"):
+            self.z = self.z_up = None       # depends on what was set before
+        elif name in ("HM", "LM", "LT", "L3", "T3", "TD", "TR", "ES", "R", "RB"):
+            self._lost(",".join((name,) + args))
+
+    def _lost(self, line):
+        self.homed = self.origin_set = self.bounds_known = False
+        self.log("Where the carriage is after %s is not known: Home before the next plot." % line)
 
     def goto(self, x, y):
         self._set_status("moving")

@@ -8,7 +8,6 @@ No device is touched. Needs Playwright, like test_idraw_e2e.
 """
 import contextlib
 import os
-import re
 import sys
 import tempfile
 import threading
@@ -20,12 +19,11 @@ from playwright.sync_api import sync_playwright
 
 import idraw_core as core
 import idraw_server
-from test_idraw_e2e import reset, tab        # sets the simulator to 40 times the speed
+from test_idraw_e2e import reset             # sets the simulator to 40 times the speed
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEMO = os.path.join(HERE, "idraw_demo.svg")
 TMP = tempfile.TemporaryDirectory()
-DRAWCORE, EBB, GRBL = "DrawCore V2.31", "EBBv13_and_above EB Firmware Version 2.7.0", "[VER:1.1h.20190830:]"
 LINE, BOX = '<path %s d="M0 50H100"/>', '<rect %s x="40" y="40" width="20" height="20"/>'
 
 
@@ -60,37 +58,6 @@ def svg_file(body):
 def lines(body, hiding=False):
     """The lines of a drawing as they are plotted, in 1/100 mm."""
     return [[(round(x, 2), round(y, 2)) for x, y in p] for lyr in core.load_svg(svg_file(body), hiding)[2] for p in lyr.paths]
-
-
-class Board(core.SimTransport):
-    """Answers with this version at connect and keeps the lines it gets. An EBB knows no G-code."""
-
-    name = "/dev/cu.test"
-
-    def __init__(self, version):
-        super().__init__(1e9)
-        self.version, self.lines, self.closed = version, [], False
-
-    def send(self, line, seconds=0.0, timeout=None):
-        if self.version == EBB and not re.match(r"[A-Z]{2},", line):
-            raise IOError("%s -> !8 Err: Unknown command" % line)
-        self.lines.append(line)
-        return "ok"
-
-    def close(self):
-        self.closed = True
-
-
-def connect(session, board):
-    """The answer to the connect command with this board at the port."""
-    class Port(core.SerialTransport):
-        def __new__(cls, _port):
-            return board
-    real, core.SerialTransport = core.SerialTransport, Port
-    try:
-        return session.command({"cmd": "connect", "port": "/dev/cu.test"})
-    finally:
-        core.SerialTransport = real
 
 
 @contextlib.contextmanager
@@ -132,33 +99,6 @@ def test_see_through_shapes():
     for no_line in ('stroke="transparent"', 'stroke="#000" stroke-width="0"', 'stroke="#000" stroke-opacity="0"'):
         want = lines(line + BOX % 'fill="#fff" stroke="none"', hiding=True)
         assert lines(line + BOX % ('fill="#fff" ' + no_line), hiding=True) == want, "%s is plotted" % no_line
-
-
-def test_console_on_grbl():
-    """The pen on the board follows a line typed in the console, also on a GRBL plotter: its axes are not turned,
-    and up can be the larger Z."""
-    p = core.Plotter()
-    p.model = "GRBL plotter A4"
-    p.connect(Board(GRBL))
-    p.raw("G1 X20 Y10 F3000")
-    assert (p.x, p.y) == (20, 10), "the pen is at (20, 10), the board shows (%g, %g)" % (p.x, p.y)
-    p.raw("G91")
-    p.raw("X5")
-    assert (p.x, p.y) == (25, 10), "after a relative move the board shows (%g, %g)" % (p.x, p.y)
-    p.raw("G92 X0 Y0")
-    assert (p.x, p.y) == (0, 0), "after G92 the board shows (%g, %g)" % (p.x, p.y)
-    p.profile.update(pen_up=5, pen_down=0)
-    p.raw("G1 Z5")
-    assert p.z_up is True, "the pen is up, the page says down"
-
-
-def test_console_on_axidraw():
-    """The same for the steps of an AxiDraw."""
-    p = core.Plotter()
-    p.model = "AxiDraw V3/A4"
-    p.connect(Board(EBB))
-    p.raw("SM,1000,2400,-800")
-    assert (p.x, p.y) == (10, 20), "the pen is at (10, 20), the board shows (%g, %g)" % (p.x, p.y)
 
 
 # ---------------------------------------------------------------- to test_idraw_gcode

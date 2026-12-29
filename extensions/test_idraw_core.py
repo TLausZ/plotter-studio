@@ -282,7 +282,7 @@ def test_raw_tracking():
     p.raw("G91"); p.raw("G1 X-5")       # relative: document y += 5
     assert (p.x, p.y) == (10, 25)
     p.jog(1, 0)                         # software move restores G90 first
-    assert t.lines[-2:] == ["G90", "G1 X-25.000 Y-11.000 F8000"], t.lines[-2:]
+    assert t.lines[-3:] == ["G90", "G1 Z0.50 F5000", "G1 X-25.000 Y-11.000 F8000"], t.lines[-3:]       # the pen, too
     p.raw("G1 Z5"); assert p.z_up is False
     p.raw("Z0.5"); assert p.z_up is True
     p.pen_up(); assert t.lines[-1] == "Z0.5"                # is there already
@@ -291,6 +291,64 @@ def test_raw_tracking():
     assert (p.x, p.y) == (0, 0) and p.machine_origin == (-11, -25)
     p.raw("$1=254"); assert p.motors_free and not p.bounds_known
     p.raw("$H"); assert p.homed and p.motors_free is False
+
+
+def test_typed_lines():
+    """The pen on the board follows what is typed in the console, on every kind of plotter. On a GRBL plotter the axes are
+    those of the board, on an iDraw they are turned; an AxiDraw gets steps."""
+    gcode = [("G1 X20 Y10 F3000", (20, 10)), ("G91 X5", (25, 10)), ("Y-2.5", (25, 7.5)), ("G90 G0 X1", (1, 7.5)),
+             ("$J=G91 X10 F3000", (11, 7.5)), ("X3", (3, 7.5)), ("$J=G20X1F100", (25.4, 7.5)), ("$J=X4 Y4 F100", (4, 4)),
+             ("G2 X10 Y0 I3 J-3", (10, 0)), ("g1 x+.5 y2. f100 ; X99", (0.5, 2)), ("(X7) G1 Y3 (Y8)", (0.5, 3)),
+             ("G20 G91 X1", (25.9, 3)), ("M3 S500", (25.9, 3)), ("G4 P0.5", (25.9, 3)), ("G21 G90 X20 Y10", (20, 10)), ("$G", (20, 10)),
+             ("G92 Y5", (20, 5)), ("G92 X0 Y0", (0, 0))]
+    steps = [("SM,1000,2400,-800", (10, 20)), ("sm,100,800", (15, 25)), ("XM,1000,800,-400,3", (25, 20)), ("QP", (25, 20)), ("SC,4,20000", (25, 20))]
+    for model, lines in (("GRBL plotter A3", gcode), ("iDraw A3", gcode), ("AxiDraw V3/A3", steps)):
+        t, p = Capture(), core.Plotter()
+        p.model = model
+        turned = p.dialect == "drawcore"
+        p.connect(t)
+        p.home()
+        for line, at in lines:
+            p.raw(line)
+            at = (-at[1], -at[0]) if turned else at
+            assert math.dist((p.x, p.y), at) < 1e-9, "%s: after %s the pen is at %s, the board shows %s" % (model, line, at, (p.x, p.y))
+        assert p.homed and p.origin_set and p.bounds_known
+        p.goto(5, 5)
+        if p.dialect == "ebb":
+            assert t.lines[-1].endswith(",%d,%d" % ((5 + 5 - 25 - 20) * 80, (5 - 5 - 25 + 20) * 80)), t.lines[-1]
+            p.raw("EM,0,0")
+            assert p.motors_free and not p.bounds_known
+            p.raw("EM,1,1")
+            assert not p.motors_free
+            p.raw("SP,1")
+            assert p.z_up is None                               # up or down depends on SC,4: the page shows "pen ?"
+        else:
+            corner = p.machine_origin
+            assert math.dist(corner, (10, 20) if turned else (-20, -10)) < 1e-9, corner         # seen from the new origin
+            p.raw("$H")
+            assert math.dist((p.x, p.y), (corner[0], corner[1] + 297 if turned else corner[1])) < 1e-9, (model, p.x, p.y)
+            for own in (lambda: p.goto(1, 1), p.pen_down, p.home):      # G91 and G20 last until told otherwise: own moves do
+                p.raw("G91 G20")
+                n = len(t.lines)
+                own()
+                sent = t.lines[n:]
+                before = sent[:next((i for i, l in enumerate(sent) if l.startswith("G1 ")), 0)]
+                assert not before or {"G21", "G90"} <= set(before), sent
+                assert before or own == p.home and not turned, sent     # Home of a GRBL plotter moves with $H only
+        for line in ("HM,1000", "LM,1,2,3,4,5,6", "ES") if p.dialect == "ebb" else ("G28", "G53 G0 X0 Y0", "G55", "G10 L20 P1 X0", "G92.1", "$RST=*"):
+            p.homed = p.origin_set = p.bounds_known = True
+            at = p.x, p.y
+            p.raw(line)
+            assert not (p.homed or p.origin_set or p.bounds_known) and (p.x, p.y) == at, line    # nobody knows: Home again
+    p = core.Plotter()
+    p.model = "GRBL plotter A3"
+    p.connect(Capture())
+    p.raw("G91 Z1")
+    assert p.z_up is None                                       # from where?
+    p.profile.update(pen_up=5, pen_down=0)                      # up can be the larger number
+    for line, up, z in (("G90 G1 Z5", True, 5), ("G91 Z-4", False, 1), ("Z3", True, 4), ("G92 Z0", True, None), ("G90 Z0", False, 0)):
+        p.raw(line)
+        assert (p.z_up, p.z) == (up, z), (line, p.z_up, p.z)
 
 
 def test_text_and_title_block():
@@ -538,6 +596,7 @@ if __name__ == "__main__":
     test_hide_lines_without_strokes()
     test_origin_and_stop()
     test_raw_tracking()
+    test_typed_lines()
     test_text_and_title_block()
     test_load_svg_without_viewbox()
     test_small_drawing_enlarged()
