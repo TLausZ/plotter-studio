@@ -271,13 +271,16 @@ def load_settings():
 
 def save_settings(data):
     """Written whole or not at all, whatever ends the program or the power in between."""
-    text = json.dumps(data, indent=2)
-    tmp = "%s.%d-%d.tmp" % (SETTINGS_FILE, os.getpid(), threading.get_ident())     # requests run in threads
-    with open(tmp, "w") as f:
-        f.write(text)
+    write_whole(SETTINGS_FILE, json.dumps(data, indent=2).encode())
+
+
+def write_whole(path, data):
+    tmp = "%s.%d-%d.tmp" % (path, os.getpid(), threading.get_ident())       # requests run in threads
+    with open(tmp, "wb") as f:
+        f.write(data)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, SETTINGS_FILE)
+    os.replace(tmp, path)
 
 
 DEFAULT_PROFILE = {"pen_up": 0.5, "pen_down": 5.0, "feed_draw": 2000,
@@ -1080,7 +1083,7 @@ class Plotter:
         self.motors_free = False
         self._undo = set()          # G90 and G21, to send before the next move after a G91 or G20 typed by hand
         self.status = "disconnected"  # disconnected, ready, moving, plotting, paused, error
-        self.testing = False        # what is or was plotted last: a test or the drawing
+        self.testing = False        # what is or was plotted last, a test or a single path, does not count as progress
         self.profile = dict(DEFAULT_PROFILE)
         self._stop = threading.Event()
         self._waiting = queue.SimpleQueue()     # what a waiting plot does: pen commands, see aside(); None = goes on
@@ -1198,8 +1201,8 @@ class Plotter:
         self.z = z_mm
 
     # --- commands (blocking; call from the UI through start() on the worker thread)
-    def home(self):
-        """Homing, then move to the origin corner and declare it (0,0)."""
+    def home(self, corner=(0.0, 0.0)):
+        """Homing, then move to the home corner and declare it to be this spot of the document, else the origin."""
         self._set_status("moving")
         if self.dialect == "ebb":
             # no home switches: wherever the carriage stands now is the home corner
@@ -1219,9 +1222,8 @@ class Plotter:
                 self._send("G91")
                 self._send("G1 X%.1f Y0 F5000" % my, seconds=my / 5000 * 60)
                 self._send("G90")
-            self._send("G92 X0 Y0")
-        self.x = self.y = 0.0
-        self.machine_origin = (0.0, 0.0)
+            self._send("G92 X%.7g Y%.7g" % tuple(round(v, 3) + 0 for v in self._turn(*corner)))     # + 0: no -0
+        self.x, self.y = self.machine_origin = corner
         self.homed = True
         self.origin_set = True
         self.bounds_known = True
@@ -1475,10 +1477,12 @@ class Plotter:
               its plot was stopped has to stay known.
         start: first stroke index; strokes before it count as done (resume after a stop,
                or replot from an earlier path when the pen ran dry).
-        end: stop before this stroke index (start + 1 plots one path); None = to the last.
+        end: stop before this stroke index (start + 1 plots one path); None = to the last. Such a part, a line drawn
+             once more, does not change how far the plot is: no progress events either.
         """
-        self.testing = test
-        tell = self.emit if not test else lambda kind, data: None
+        self.testing = test or end is not None
+        silent = lambda kind, data: None
+        tell, count = silent if test else self.emit, silent if self.testing else self.emit
         layer_pauses = layer_pauses or {}
         start = max(0, min(start, len(strokes)))
         end = len(strokes) if end is None else max(start, min(end, len(strokes)))
@@ -1498,7 +1502,7 @@ class Plotter:
         paused = 0.0                    # seconds waiting in layer pauses, left out of the timing
         x0, y0 = self.x, self.y
         self._set_status("plotting")
-        tell("progress", {"i": start, "n": len(strokes), "done": done, "total": total, "eta": None})
+        count("progress", {"i": start, "n": len(strokes), "done": done, "total": total, "eta": None})
         seen_layers = set(s[3] for s in strokes[:start])   # no pause for a layer already begun
         for i, (pts, feed, z_down, layer_idx) in enumerate(strokes):
             if i < start:
@@ -1546,7 +1550,7 @@ class Plotter:
             left = [a - b for a, b in zip(left, one)]
             computed += seconds(*one)
             eta = (time.time() - t0 - paused) / computed * seconds(*left) if i + 1 < end else None
-            tell("progress", {"i": i + 1, "n": len(strokes), "done": done, "total": total, "eta": eta})
+            count("progress", {"i": i + 1, "n": len(strokes), "done": done, "total": total, "eta": eta})
         stopped = self._stop.is_set()
         self.pen_up()
         if finish_home and not stopped:

@@ -328,7 +328,7 @@ def check_title_and_sound(page):
     plotter = idraw_server.Handler.session.plotter
     title("Plotter Studio$")
     page.evaluate("() => cmd('test_stroke')")
-    title("Test · ")                                            # no share of the plot before
+    title("Plotting · ")                                        # no share of the plot before
     wait_idle(page)
     page.evaluate("async () => { for (const index of [0, 2]) await cmd('set_layer', {index, enabled: false}); await cmd('plot'); }")
     title("Paused · ")                                          # before the red layer
@@ -356,7 +356,7 @@ def check_title_and_sound(page):
     page.keyboard.press("Shift")
     title("Plotter Studio$")
     page.click("#errClose")
-    page.evaluate("() => cmd('goto', {x: 0, y: 0})")            # the machine is fine again
+    page.evaluate("async () => { for (const index of [0, 1, 2]) await cmd('set_layer', {index, enabled: true}); await cmd('goto', {x: 0, y: 0}); }")    # fine again
     expect(page.locator("#status")).to_have_text("ready")
 
 
@@ -1529,6 +1529,52 @@ def check_resume_from_path(page):
     expect(page.locator("#strokes path.done")).to_have_count(n)
 
 
+def check_rest_after_a_new_start(page):
+    """Plotter Studio ends in the middle of a plot and is started again: step 1 says what to do, Home brings the origin back,
+    Resume goes on."""
+    page.evaluate("async () => { await cmd('jog', {dx: 30, dy: 20}); }")
+    wait_idle(page)
+    page.evaluate("async () => { await cmd('set_origin'); await cmd('set_layer', {index: 1, pause: false}); await cmd('set_placement', {mode: 'fit'}); await cmd('plot'); }")
+    page.wait_for_function("() => S.progress && S.progress.i >= 2")
+    page.evaluate("() => cmd('stop')")
+    wait_idle(page)
+    done, strokes = page.evaluate("() => [S.progress.i, S.strokes.length]")
+    tab(page, 3)
+    page.locator("#resumeAt").fill("0")                                                  # a line the pen has skipped
+    click_cmd(page, "#onlyBtn")
+    wait_idle(page)
+    expect(page.locator("#resumeBtn")).to_have_text("Resume from %d" % (done + 1))      # the plot still stands where it was
+    expect(page.locator("#strokes path.done")).to_have_count(done)
+    old = idraw_server.Handler.session
+    ended = threading.Event()
+    old.plotter.disconnect()
+    old.plotter.emit("end", ended)
+    assert ended.wait(5)
+    idraw_server.Handler.session = idraw_server.Session(None, sim=True)
+    page.reload()
+    expect(page.locator("#status")).to_have_text("disconnected")
+    assert page.evaluate("() => [S.svg_name, S.placement, S.strokes.length, done]") == ["idraw_demo.svg", "fit", strokes, done]
+    tab(page, 0)
+    hint = page.locator("#panel .msg")
+    expect(hint).to_have_text("idraw_demo.svg is plotted up to path %d of %d. After Home, Resume in step 4 goes on." % (done, strokes))
+    page.click("#connBtn")
+    expect(page.locator("#status")).to_have_text("ready")
+    expect(hint).to_be_visible()
+    click_cmd(page, "button[data-cmd=home]")
+    wait_idle(page)
+    expect(hint).to_be_hidden()
+    expect(page.locator("#pos")).to_have_text("X -30.0  Y -20.0")
+    expect(page.locator("#steps li").nth(1)).to_have_class(re.compile("done"))       # the paper is where it was
+    tab(page, 3)
+    expect(page.locator("#panel .msg")).to_have_count(0)
+    expect(page.locator("#resumeBtn")).to_have_text("Resume from %d" % (done + 1))
+    page.click("#resumeBtn")
+    expect(page).to_have_title(re.compile("^Done"), timeout=30000)
+    assert page.evaluate("() => [done, S.unfinished]") == [strokes, True]           # until the next snapshot
+    page.evaluate("() => cmd('set_layer', {index: 1, pause: true})")
+    assert page.evaluate("() => S.unfinished") is False
+
+
 def check_path_picker(page):
     """Plot step without a stop first: a click on a path on the board picks it, Plot this path draws just that path."""
     tab(page, 3)
@@ -1553,7 +1599,7 @@ def check_path_picker(page):
     expect(page.locator("#log")).to_contain_text("Plotting only path 6 of %d." % n, timeout=10000)
     expect(page.locator("#log")).to_contain_text("Plot finished.", timeout=60000)
     expect(page.locator("#status")).to_have_text("ready", timeout=15000)
-    assert page.evaluate("() => S.progress.i") == 6           # stopped after path 6, not at the end
+    assert page.evaluate("() => done") == 6                   # stopped after path 6, not at the end
     expect(page.locator("#strokes path.sel")).to_have_count(0)
     expect(page.locator("#pickN")).to_have_value("7")
     assert page.evaluate("() => Math.hypot(S.state.x, S.state.y)") > 1   # stays at the end of the path
@@ -2075,7 +2121,7 @@ CHECKS = [check_connect_and_home, check_page_without_internet, check_nothing_is_
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_sizes_for_fingers, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg, check_what_the_file_lacks,
           check_outside_sheet_warning, check_travel_trace_during_plot, check_model_dropdown, check_ports, check_own_plotter, check_board_of_another_kind,
-          check_resume_from_path, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_steps_by_keyboard, check_mouse_wheel, check_drop_a_file, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
+          check_resume_from_path, check_rest_after_a_new_start, check_path_picker, check_path_stepping, check_large_drawing, check_plot_estimate, check_focus_ring, check_steps_by_keyboard, check_mouse_wheel, check_drop_a_file, check_machine_view, check_reload_in_every_step, check_view_survives_reload, check_hidden_lines, check_title_block_follows_the_pen_fields, check_hidden_lines_progress, check_join_paths, check_sort_paths, check_placement_adjust, check_drag_drawing, check_names_are_text]
 
 
 def main():

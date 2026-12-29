@@ -286,7 +286,7 @@ dialog.busy{width:auto;min-width:360px;max-width:560px;align-items:center;gap:24
 </dialog>
 <dialog id="resetDlg" class="dialog">
   <h3>Reset everything?</h3>
-  <p>View, placement, layers and origin go back to the defaults. Paper format and orientation, saved pen profiles, your own plotters, the time factor and the connection stay.</p>
+  <p>View, placement, layers and origin go back to the defaults, and a plot that was stopped is forgotten. Paper format and orientation, saved pen profiles, your own plotters, the time factor and the connection stay.</p>
   <div class="actions"><button class="btn text" id="resetCancel">Cancel</button><button class="btn filled" id="resetGo">Reset</button></div>
 </dialog>
 <main class="split">
@@ -467,10 +467,10 @@ function notConnected() {   // under the step "1 Connect", which stays free to c
   p.showPopover(); return true;
 }
 // for somebody who looks at another window or is away from the screen: the tab says how the plot goes, a few notes call them
-let news = '', audio = null;   // news: Done or Error, until the next click or key
+let news = '', audio = null;   // news: Done or Error, until the next click or key. testing: a test or a single path, no part of the plot
 function renderTitle() {
   const st = S.state.status;
-  const t = gone ? 'No server' : st === 'paused' ? 'Paused' : st === 'plotting' ? (S.state.testing ? 'Test' : Math.round(pct()) + '%') : news;
+  const t = gone ? 'No server' : st === 'paused' ? 'Paused' : st === 'plotting' ? (S.state.testing ? 'Plotting' : Math.round(pct()) + '%') : news;
   const title = (t ? t + ' · ' : '') + 'Plotter Studio';
   if (document.title !== title) document.title = title;
 }
@@ -510,8 +510,9 @@ function connectEvents() {
     busyOn('Loading drawing', true);
     requestAnimationFrame(() => setTimeout(() => { try { next(); } finally { busyOff(); } }, 0));
   });
-  es.addEventListener('state', e => { if (!S) return; const prev = S.state; S.state = JSON.parse(e.data); addTrace(prev, S.state); renderPause(); renderTitle(); renderReadout(); renderPen(); if (step === 2) syncPenFields();
+  es.addEventListener('state', e => { if (!S) return; const prev = S.state; S.state = JSON.parse(e.data); addTrace(prev, S.state); renderPause(); renderTitle(); renderSteps(); renderReadout(); renderPen(); if (step === 2) syncPenFields();
     if (step !== 3 && step !== 2 && running(prev) !== running(S.state)) renderPanel();   // lock and unlock; step 3 Pen has nothing locked
+    if (step === 0 && prev.homed !== S.state.homed) renderPanel();
     if (step === 3 && ((prev.status === 'plotting') !== (S.state.status === 'plotting') || prev.pausing !== S.state.pausing)) renderPanel(); });   // the Run group differs while plotting (Pause or the path picker)
   es.addEventListener('hiding', e => { if (busyN) hidingProgress(JSON.parse(e.data)); });
   es.addEventListener('log', e => logLine(JSON.parse(e.data)));
@@ -646,7 +647,8 @@ function renderPanel() {
           class="btn icon-btn outlined" id="ownDel" aria-label="Delete this plotter" ${S.own.includes(st.model) ? 'title="Delete this plotter"' : 'title="Only plotters of your own can be deleted" disabled'}>${icon('trash')}</button></div>
         ${S.tested.includes(st.model) ? '' : '<p>This model has not been run on a real plotter yet. Check axis directions and pen heights with small moves first.</p>'}`)
       + grp('Reference', `<div class="row"><button class="btn filled" data-cmd="home" ${st.connected ? '' : 'disabled'}>Home</button></div>
-        <p>Home moves the carriage to the reference corner and sets the origin there. After that the software knows the travel range.</p>`);
+        <p>Home moves the carriage to the reference corner and sets the origin there. After that the software knows the travel range.</p>
+        ${S.unfinished && !st.homed ? `<div class="msg">${esc(S.svg_name)} is plotted up to path ${S.progress.i} of ${S.progress.n}. After Home, ${S.origin_known ? '' : `set its origin again in ${stepLink(1)}. Then `}Resume in ${stepLink(3)} goes on.</div>` : ''}`);
   } else if (step === 1) {
     const fmts = Object.keys(S.formats).concat(['Custom']);
     h = hdr('Paper', 'Tape the sheet to the table. Choose its size and tell the software where its top-left corner is.')
@@ -783,7 +785,11 @@ function wireResume() {
   nf.onchange = () => { const v = Math.round(+nf.value); if (v >= 1) setPick(Math.min(v, S.strokes.length) - 1); nf.value = pickIdx() + 1; };
   $('panel').querySelectorAll('[data-step]').forEach(b => holdRepeat(b, () => setPick(Math.max(0, Math.min(S.strokes.length - 1, pickIdx() + +b.dataset.step)))));
   $('resumeBtn').onclick = () => { pick = null; cmd('plot', {start: +r.value}); };
-  $('onlyBtn').onclick = () => { pick = null; cmd('plot', {start: +r.value, end: +r.value + 1}); };
+  $('onlyBtn').onclick = async () => {
+    const i = +r.value; if ((await cmd('plot', {start: i, end: i + 1})).error) return;
+    const p = S.progress; pick = null; done = p && p.i > 0 && p.i < p.n ? p.i : i + 1;   // a stopped plot goes on where it stands, else to the next line
+    markDone(); if (step === 3) renderPanel();
+  };
 }
 const pickIdx = () => pick != null ? pick : (done < S.strokes.length ? done : 0);   // after a finished plot: the first path
 function setPick(i) {   // the board marks the paths before i as done and path i as picked

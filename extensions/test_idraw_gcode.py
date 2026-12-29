@@ -6,8 +6,10 @@ test drawing, placements, turns, sorting, all three command sets.
 Faults: a board behind a fake serial port with GRBL's planner buffer that answers late, with an
 error, not at all, or loses its cable; and Stop at random moments followed by Resume.
 """
+import base64
 import collections
 import glob
+import itertools
 import math
 import os
 import random
@@ -37,14 +39,22 @@ class Machine(core.SimTransport):
         self.a = self.b = 0             # EBB motor steps
         self.servo = None
         self.at = {"X": 0.0, "Y": 0.0}  # work coordinates
+        self.zero = {"X": 0.0, "Y": 0.0}    # where their zero is, seen from the end switches
         self.rel, self.down = False, None
         self.drawn, self.moves = [], []  # polylines with the pen down; (down, x, y, feed)
 
     def pos(self):
         if self.dialect == "ebb":
             return (self.a + self.b) / 2 / 80, (self.a - self.b) / 2 / 80
-        x, y = self.at["X"], self.at["Y"]
-        return (-y, -x) if self.dialect == "drawcore" else (x, y)
+        return self.turned(self.at)
+
+    def turned(self, at):
+        return (-at["Y"], -at["X"]) if self.dialect == "drawcore" else (at["X"], at["Y"])
+
+    def on_table(self):
+        """What was drawn, seen from the end switches; on an AxiDraw from where the carriage stood at first."""
+        x0, y0 = self.turned(self.zero)
+        return [[(x + x0, y + y0) for x, y in line] for line in self.drawn]
 
     def pen(self, down):
         if down and not self.down:
@@ -72,6 +82,9 @@ class Machine(core.SimTransport):
                 assert w[0] == "EM", line
             return "OK"
         if line == "$H":
+            self.at = {k: -self.zero[k] for k in "XY"}
+            return "ok"
+        if line in ("$1=254", "$1=255"):    # motors free and held
             return "ok"
         words = re.findall(r"([A-Z])(-?\d+(?:\.\d+)?)", line)
         assert "".join(a + b for a, b in words) == line.replace(" ", ""), "not G-code: " + line
@@ -80,7 +93,9 @@ class Machine(core.SimTransport):
         if w["G"] in (90, 91):
             self.rel = w["G"] == 91
         elif w["G"] == 92:
-            self.at.update((k, w[k]) for k in "XY")
+            for k in "XY":
+                self.zero[k] += self.at[k] - w[k]
+                self.at[k] = w[k]
         elif "Z" in w:
             self.pen(w["Z"] > self.pen_mid)
         else:
@@ -102,6 +117,13 @@ def on_paper(session):
         x, y = x - pw / 2, y - ph / 2
         return (bw / 2 + x * c - y * s) * tf["scale"] + tf["x"], (bh / 2 + x * s + y * c) * tf["scale"] + tf["y"]
     return [[put(x, y) for x, y in p] for l in session.layers if l.enabled for p in l.paths if len(p) > 1]
+
+
+def over(session):
+    """The program ends, as at the end of main()."""
+    written = threading.Event()
+    session.plotter.emit("end", written)
+    assert written.wait(10)
 
 
 def replay(session, model):
@@ -358,6 +380,8 @@ def test_pen_in_a_pause():
             ("profile, down, up", [profile, down, up], 2), ("typed", [("set_profile", {"pen_up": "1,5"})], 1.5),
             ("nudged", [down, ("nudge_z", {"delta": 0.5}), ("pen_toggle", {}), ("nudge_z", {"delta": -0.25})], 0.25)):
         for end in ("resume", "stop"):
+            if os.path.exists(core.SETTINGS_FILE + ".plot"):
+                os.remove(core.SETTINGS_FILE + ".plot")     # else the profile goes on with the values of the last round
             s = idraw_server.Session(os.path.join(HERE, "idraw_demo.svg"), sim=True)
             s.profiles["Brush"] = dict(core.DEFAULT_PROFILE, pen_up=2, pen_down=6)
             s.command({"cmd": "set_title_block", "corner": "off"})
@@ -398,6 +422,91 @@ def test_pen_in_a_pause():
                     time.sleep(0.001)
                 assert len([d for d in m.drawn if len(d) > 1]) == n, name
                 assert p.profile["pen_down"] == (5.5 if name == "nudged" else 6 if profile in acts else 5), (name, p.profile)
+            over(s)
+
+
+def test_rest_after_a_new_start():
+    """The cable or the program goes in the middle of a plot. After Connect and Home, Resume draws the rest in its place: both
+    parts together are the plot that nothing has interrupted. What was changed since the last Save counts as well."""
+    with open(os.path.join(HERE, "idraw_demo.svg"), "rb") as f:
+        demo = base64.b64encode(f.read()).decode()
+
+    def do(s, cmd, **args):
+        assert s.command(dict(args, cmd=cmd)) == {"ok": True}, cmd
+        s.keep()                                            # as Handler does
+        if s.plotter._worker:
+            s.plotter._worker.join(20)
+        mark = "mark %d" % next(marks)
+        s.plotter.log(mark)
+        while list(s.log)[-1:] != [mark]:                   # the session has seen all of it
+            assert time.time() - t0 < 60, cmd
+            time.sleep(0.0005)
+        assert s.plotter.status in ("ready", "disconnected"), (cmd, s.log)
+
+    def machine(s, stop_at=None):
+        """Switched on with the carriage anywhere. stop_at: this path is interrupted in the middle."""
+        m = Machine(s.plotter.dialect, (s.plotter.profile["pen_up"] + s.plotter.profile["pen_down"]) / 2)
+        m.zero = {"X": 123.4, "Y": -56.7}
+        moved = m.moved
+
+        def counted(feed):
+            moved(feed)
+            if m.down and len(m.drawn) == stop_at and len(m.drawn[-1]) == 3:
+                s.plotter.stop()
+        m.moved = counted
+        s.plotter.connect(m)
+        do(s, "home")
+        return m
+    same = lambda a, b: len(a) == len(b) and all(len(p) == len(q) and max(map(math.dist, p, q)) <= NEAR for p, q in zip(a, b))
+    t0, marks = time.time(), itertools.count()
+    for model in ("iDraw A1", "GRBL plotter A1", "AxiDraw SE/A1"):
+        for new_start in (True, False):
+            s = idraw_server.Session(sim=True)
+            for cmd, args in (("set_model", {"name": model}), ("open_svg", {"name": "my.svg", "data": demo}), ("set_sorting", {"on": True}),
+                              ("set_paper", {"w": 210, "h": 297, "name": "A4", "orient": "portrait"}), ("set_placement", {"mode": "fit"}),
+                              ("rotate", {"step": 90}), ("move_by", {"dx": 1 / 3, "dy": 5}), ("set_joining", {"on": True}),
+                              ("set_title_block", {"corner": "tl"}), ("set_layer", {"index": 1, "pause": False}),
+                              ("set_profile", {"line_width": 0.55, "feed_draw": 1234})):
+                do(s, cmd, **args)
+            m = machine(s, stop_at=5)
+            do(s, "jog", dx=41.7, dy=25.3)
+            do(s, "set_origin")
+            do(s, "plot")
+            strokes = [q["pts"] for q in s.snapshot()["strokes"]]
+            if new_start:
+                over(s)
+                s = idraw_server.Session(sim=True)
+                assert "my.svg is plotted up to path 4 of %d." % len(strokes) in s.log[-1], s.log
+                assert s.plotter.profile["feed_draw"] == 1234 and s.placement == "custom" and s.layers[1].pause is False
+            else:
+                s.plotter.disconnect()
+            assert s.progress["i"] == 4 and [q["pts"] for q in s.snapshot()["strokes"]] == strokes, (model, new_start, s.progress)
+            m2 = machine(s)
+            p = s.plotter
+            assert p.origin_set and math.dist((p.x, p.y), (-41.7, -25.3)) < 1e-9 and p.machine_origin == (p.x, p.y), (model, p.x, p.y)
+            do(s, "plot", start=4)
+            rest, m2.drawn = m2.on_table(), []
+            do(s, "plot")                                   # all of it once more: what the parts are compared with
+            whole = m2.on_table()
+            assert same(m.on_table()[:4], whole[:4]) and len(m.drawn) == 5 and len(m.drawn[4]) == 3, (model, new_start)
+            assert same(rest, whole[4:]) and len(whole) == len(strokes), (model, new_start)
+            do(s, "home")                                   # finished: Home is the origin again
+            assert (p.x, p.y) == p.machine_origin == (0, 0) and p.origin_set, model
+            p.disconnect()
+            machine(s, stop_at=3)
+            do(s, "release_motors")                         # as step 2 does it: released, pushed, held, origin set
+            do(s, "origin_by_hand")
+            do(s, "plot")
+            assert s.origin["corner"] is None and s.plotter.origin_set
+            over(s)
+            s = idraw_server.Session(sim=True)
+            assert s.unfinished
+            machine(s)                                      # nobody knows where that origin was
+            assert s.plotter.homed and not s.plotter.origin_set and "set it again before Resume" in s.log[-2], s.log
+            do(s, "set_origin")
+            assert s.plotter.origin_set and s.origin["corner"] == (0, 0)
+            over(s)
+            os.remove(core.SETTINGS_FILE + ".plot")
 
 
 def test_time_left():

@@ -722,6 +722,165 @@ def own_plotters():
         core.SETTINGS_FILE = keep
 
 
+def kept_for_the_next_start():
+    """The drawing, how it lies and how far its plot is come back after a new start, also when the program was killed. What
+    does not fit is left alone and never keeps the program from starting."""
+    core, demo, load = idraw_server.core, os.path.join(HERE, "idraw_demo.svg"), idraw_server.core.load_svg
+    kept, copy = core.SETTINGS_FILE + ".plot", core.SETTINGS_FILE + ".svg"
+    code = """if 1:
+        import sys, idraw_core as core, idraw_server
+        core.SETTINGS_FILE, core.SimTransport.__init__.__defaults__ = sys.argv[2], (6.0,)
+        idraw_server.main(["", sys.argv[1], "--sim", "--no-browser", "--port", "0"])"""
+
+    def read(name):
+        with open(name) as f:
+            return f.read()
+
+    def write(name, text):
+        with open(name, "w") as f:
+            f.write(text)
+
+    def start(path=None):
+        s = idraw_server.Session(path, sim=True)
+        return s, s.svg_name, s.progress and s.progress["i"]
+
+    def do(s, cmd, **args):
+        assert s.command(dict(args, cmd=cmd)) == {"ok": True}, cmd
+        s.keep()
+
+    def cut_off(sig):
+        """Plots in a program of its own and ends that; the last path it has told about."""
+        proc = subprocess.Popen([sys.executable, "-u", "-c", code, demo, core.SETTINGS_FILE], cwd=HERE, text=True, stdout=subprocess.PIPE)
+        limit = threading.Timer(60, proc.kill)
+        limit.start()
+        try:
+            base, t0 = next(l for l in proc.stdout if "http://" in l).split()[-1].rstrip("/"), time.time()
+            for cmd, args in (("connect", {"port": "Simulation"}), ("set_layer", {"index": 1, "pause": False}), ("set_transform", {"x": 20}), ("plot", {})):
+                assert call(base + "/api/cmd", dict(args, cmd=cmd)) == {"ok": True}, cmd
+            while time.time() - t0 < 2 or i < 1:            # longer than a second, so that it is written twice
+                i = (call(base + "/api/snapshot")["progress"] or {"i": 0})["i"]
+                time.sleep(0.02)
+            proc.send_signal(sig)
+            proc.wait()
+            return i
+        finally:
+            limit.cancel()
+            proc.kill()
+            proc.wait()
+            proc.stdout.close()
+    with tempfile.TemporaryDirectory() as folder:
+        other, line = os.path.join(folder, "other.svg"), '<path stroke="#000" d="M0 0H9"/>'
+        write(other, '<svg xmlns="http://www.w3.org/2000/svg" width="50mm" height="50mm" viewBox="0 0 50 50">%s</svg>' % line)
+        assert start()[1:] == ("(no SVG)", None) and not os.path.exists(kept)
+        for sig in (signal.SIGKILL, signal.SIGTERM):
+            last = cut_off(sig)
+            s, name, i = start()
+            assert name == "idraw_demo.svg" and round(s.cur_tf()["x"], 3) == 5 and s.layers[1].pause is False, (sig, name, s.cur_tf())
+            assert 0 < i <= last + 1 if sig == signal.SIGKILL else i >= last, (sig, i, last)
+            assert "is plotted up to path %d of 8" % i in s.log[-1], s.log
+        whole = read(kept), read(copy)
+        assert start(demo)[2] == i and start()[2] == i          # the same drawing from the command line, and once more
+        s, name, i = start(other)
+        assert (name, i) == ("other.svg", None) and s.doc[0] == "other.svg" and start()[1] == "idraw_demo.svg"      # only looked at
+        assert start(os.path.join(folder, "gone.svg"))[0].svg_error
+
+        damage = [(whole[0][:200], whole[1]), ("[]", whole[1]), (whole[0].replace('"tf"', '"was"'), whole[1]),
+                  (re.sub(r'"scale": [\d.]+', '"scale": "x"', whole[0]), whole[1])]
+        idraw_server.traceback.print_exc, print_exc = lambda: None, idraw_server.traceback.print_exc     # expected here
+        for plot, svg in damage + [(whole[0], whole[1] + " "), (whole[0], None), (None, whole[1])]:
+            for file, text in ((kept, plot), (copy, svg)):
+                write(file, text) if text is not None else os.remove(file)
+            s, name, i = start()
+            assert (name, i, s.layers) == ("(no SVG)", None, []) and s.cur_tf()["x"] == 0, (plot and plot[:20], name)
+            assert ("could not be opened again" in "".join(s.log)) == ((plot, svg) in damage), (plot and plot[:20], s.log)
+            assert (plot, svg) not in damage or not start()[0].log                       # said once, not at every start
+            s.snapshot()
+        idraw_server.traceback.print_exc = print_exc
+
+        def broken(*_args, **_kw):
+            raise KeyboardInterrupt
+        write(kept, whole[0])
+        write(copy, whole[1])
+        core.load_svg = broken                                  # the drawing brings the program down
+        try:
+            start()
+            raise AssertionError("goes on")
+        except KeyboardInterrupt:
+            pass
+        core.load_svg = load
+        assert start()[1] == "(no SVG)"                         # once, not at every start
+
+        def again(**changes):
+            """A new start with the files from before and these changes to one of them."""
+            state = json.loads(whole[0])
+            state.update(changes)
+            write(kept, json.dumps(state))
+            write(copy, whole[1])
+            return start()[0]
+        s = again(layers=[[False, False], [True, False], [False, False]])       # not what the progress counts any more
+        assert s.progress is None and "not known any more" in s.log[-1] and s.layers[0].enabled is False, s.log
+        s = again(test_file="gone.svg")                         # a test drawing that is not there any more: back to the document
+        assert s.svg_name == "idraw_demo.svg" and s.progress is None and not s.svg_error and "gone.svg" in s.log[0], s.log
+        s = again()
+        do(s, "load_test", name=s.test_files()[0])
+        assert start()[1] == s.test_files()[0] and start()[0].doc[0] == "idraw_demo.svg"
+
+        class Real(core.SimTransport):
+            def __init__(self, port="/dev/plotter"):
+                super().__init__(1e9)
+                self.name = port
+
+            @staticmethod
+            def list_ports():
+                return [("/dev/plotter", True)]
+        serial, core.SerialTransport = core.SerialTransport, Real
+        try:
+            s = again()
+            assert s.unfinished
+            do(s, "connect", port="/dev/plotter")               # a plot in the simulator has drawn nothing
+            assert s.progress is None
+            s = again(origin={"corner": [-7, -8], "model": "iDraw A4", "sim": False})
+            do(s, "connect", port="/dev/plotter")
+            do(s, "home")
+            s.plotter._worker.join(10)
+            assert s.unfinished and s.plotter.x == -7 and s.plotter.origin_set
+            do(s, "disconnect")
+            do(s, "set_model", name="iDraw A3")
+            do(s, "connect", port="/dev/plotter")
+            do(s, "home")                                       # its home corner may be elsewhere
+            s.plotter._worker.join(10)
+            assert s.plotter.x == 0 and not s.plotter.origin_set
+            do(s, "set_pos_mode", mode="corner")                # the paper lies at the home corner
+            do(s, "home")
+            s.plotter._worker.join(10)
+            assert s.plotter.origin_set
+        finally:
+            core.SerialTransport = serial
+        do(s, "reset")
+        assert not s.unfinished and start()[2] is None and start()[1] == "idraw_demo.svg"
+
+        t, s = os.stat(kept).st_mtime_ns, start()[0]
+        t = os.stat(kept).st_mtime_ns
+        do(s, "set_unit", unit="cm")                            # nothing of it has changed
+        assert os.stat(kept).st_mtime_ns == t
+
+        def full(*_args):
+            raise OSError("No space left on device")
+        write_whole, core.write_whole = core.write_whole, full
+        try:
+            s.log.clear()
+            for x in (1, 2):
+                assert s.command({"cmd": "move_by", "dx": x, "dy": 0}) == {"ok": True}
+                s.keep()
+        finally:
+            core.write_whole = write_whole
+        assert [l for l in s.log if "cannot be kept" in l] == ["! The drawing and its progress cannot be kept for the next start: No space left on device"], s.log
+
+
+TESTS = (open_svg, other_websites, bad_numbers, damaged_settings, awake_while_plotting, one_at_a_time, start_files, pen_up_when_the_server_ends,
+         drawing_sent_when_changed, drawing_reused, heights_of_an_axidraw, connecting, own_plotters, kept_for_the_next_start)
+
+
 def main():
     tmp = tempfile.TemporaryDirectory()   # empty settings: the user's file is never touched
     idraw_server.core.SETTINGS_FILE = os.path.join(tmp.name, "settings.json")
@@ -786,10 +945,10 @@ def main():
     st = wait_idle(base, 10)
     assert st["status"] == "ready" and abs(st["x"]) + abs(st["y"]) > 1, st                # no pause, stays at the path's end
     snap = call(base + "/api/snapshot")
-    assert snap["progress"]["i"] == 5 and "Plotting only path 5 of 8." in snap["log"], snap["progress"]
+    assert snap["progress"]["i"] == 8 and "Plotting only path 5 of 8." in snap["log"], snap["progress"]     # a line drawn again
     assert call(base + "/api/cmd", {"cmd": "test_stroke"}) == {"ok": True}
     assert wait_idle(base)["status"] == "ready"
-    assert call(base + "/api/snapshot")["progress"] == snap["progress"]       # a test stroke is not the plot: Resume goes on at path 6
+    assert call(base + "/api/snapshot")["progress"] == snap["progress"]       # nor is a test stroke part of the plot
     assert "error" in call(base + "/api/cmd", {"cmd": "plot", "start": 8, "end": 9})
     assert "error" in call(base + "/api/cmd", {"cmd": "plot", "start": 3, "end": 3})
     session = idraw_server.Handler.session                  # time factor from a measured plot
@@ -801,19 +960,9 @@ def main():
     assert call(base + "/api/snapshot")["time_factor"] == 1.2
     assert "error" in call(base + "/api/cmd", {"cmd": "nonsense"})
     httpd.shutdown()
-    open_svg()
-    other_websites()
-    bad_numbers()
-    damaged_settings()
-    awake_while_plotting()
-    one_at_a_time()
-    start_files()
-    pen_up_when_the_server_ends()
-    drawing_sent_when_changed()
-    drawing_reused()
-    heights_of_an_axidraw()
-    connecting()
-    own_plotters()
+    for test in TESTS:                      # each one starts as a new user
+        idraw_server.core.SETTINGS_FILE = os.path.join(tempfile.mkdtemp(dir=tmp.name), "settings.json")
+        test()
     print("ok")
 
 

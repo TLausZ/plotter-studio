@@ -51,8 +51,11 @@ idraw_interactive_settings.json (see idraw_core).
 
 import base64
 import collections
+import contextlib
 import errno
+import hashlib
 import http.client
+import io
 import json
 import math
 import os
@@ -62,7 +65,6 @@ import signal
 import socket
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import traceback
@@ -95,6 +97,10 @@ def number(v):
     if not math.isfinite(v):
         raise ValueError("not a number: %s" % v)
     return v
+
+
+def digest(content):
+    return hashlib.sha256(content).hexdigest()
 
 
 class Session:
@@ -140,11 +146,11 @@ class Session:
         self.progress = None
         self.pause_layer = None
         self.awake = None                   # the process that keeps the Mac awake, see stay_awake()
-        self.svg_path = svg_path            # the document: from the command line or open_svg
-        self.upload_dir = tempfile.TemporaryDirectory()   # files from open_svg, gone when the server ends
+        self.doc = None                     # the document, from the command line or open_svg: (name, content)
         self.test_file = ""                 # name of the test drawing from tests/ shown instead, or ""
-        if svg_path:
-            self.load_svg(svg_path)
+        self.origin = self.size = None      # of the plot that runs or was stopped, see note_origin() and measure()
+        self.keeping, self.kept, self.kept_doc, self.kept_at = threading.Lock(), None, None, 0      # see keep()
+        self.restore(svg_path)
         threading.Thread(target=self._pump, daemon=True).start()
 
     def use_profiles(self):
@@ -193,7 +199,12 @@ class Session:
                 self.pause_layer = None
             elif kind == "timing":
                 self.calibrate(data)
+            elif kind == "end":                 # the program ends, see main()
+                self.keep()
+                return data.set()
             self.broadcast(kind, data)
+            if kind in ("pause", "done", "error") or kind == "progress" and time.monotonic() - self.kept_at > 1:
+                self.keep()
 
     def stay_awake(self):
         """A Mac does not go to sleep out of idleness while a plot runs or waits for the next pen; a closed lid or an empty
@@ -232,10 +243,11 @@ class Session:
         self.broadcast("log", text)
 
     # --- state
-    def load_svg(self, path):
+    def load_svg(self, path, content=None):
+        """content: what is in the file, if it is known already."""
         self.notes = {}
         try:
-            w, h, layers = core.load_svg(path, hiding=self.hiding, progress=self.hiding_progress(), notes=self.notes)
+            w, h, layers = core.load_svg(path if content is None else io.BytesIO(content), hiding=self.hiding, progress=self.hiding_progress(), notes=self.notes)
             core.sort_layers(layers, self.sorting)
             self.page, self.layers = (w, h), layers
             self.svg_name = os.path.basename(path)
@@ -244,6 +256,122 @@ class Session:
             self.layers = []
             self.svg_name = os.path.basename(path)
             self.svg_error = str(err)
+
+    # --- for the next start: the drawing in one file, how it lies and how far its plot is in another, beside the settings
+    KEPT = ("paper", "paper_name", "orient", "placement", "tf", "hiding", "sorting", "joining", "join_gap", "join_scale",
+            "test_file", "progress", "origin", "size")
+
+    def keep(self):
+        """Written when something has changed: after every command and once a second during a plot, whose last second is drawn
+        twice if the power fails."""
+        p = self.plotter
+        with self.keeping:
+            if self.svg_error or not (self.doc or self.test_file):
+                return
+            try:
+                if self.doc is not self.kept_doc:
+                    core.write_whole(core.SETTINGS_FILE + ".svg", self.doc[1])
+                    self.kept_doc = self.doc
+                state = json.dumps(dict({k: getattr(self, k) for k in self.KEPT}, layers=[[l.enabled, l.pause] for l in self.layers + [self.tb_layer]],
+                                        kind=p.dialect, profile_name=self.profile_name, profile=p.profile, doc=self.doc and [self.doc[0], digest(self.doc[1])]))
+                if state != self.kept:
+                    core.write_whole(core.SETTINGS_FILE + ".plot", state.encode())
+                    self.kept = state
+            except OSError as err:
+                if self.kept is not False:
+                    self.kept = False
+                    self.say("! The drawing and its progress cannot be kept for the next start: %s" % err)
+            self.kept_at = time.monotonic()
+
+    def restore(self, svg_path):
+        """The drawing as it was when the program ended, and how far its plot is. A file from the command line goes first, unless
+        it is the same drawing."""
+        if svg_path:
+            try:
+                with open(svg_path, "rb") as f:
+                    self.doc = os.path.basename(svg_path), f.read()
+            except OSError:
+                return self.load_svg(svg_path)                  # tells what is wrong
+        fresh, profile = dict(vars(self)), self.plotter.profile
+        try:
+            if self.take_up(svg_path):
+                self.snapshot()                                 # what is wrong with the files shows here, not in the browser
+                return self.keep()
+        except Exception:                                       # damaged, or from another version
+            traceback.print_exc()
+            vars(self).update(fresh)
+            self.plotter.profile = profile
+            with contextlib.suppress(OSError):
+                os.remove(core.SETTINGS_FILE + ".plot")         # said once, not at every start
+            self.log.append("! The last drawing could not be opened again.")
+        self.reload()
+
+    def take_up(self, svg_path):
+        """Reads what keep() wrote. False if there is nothing, or something else than what is asked for."""
+        p, file = self.plotter, core.SETTINGS_FILE + ".plot"
+        try:
+            with open(file) as f:
+                state = json.load(f)
+            if state["doc"] and not svg_path:
+                with open(core.SETTINGS_FILE + ".svg", "rb") as f:
+                    self.doc = state["doc"][0], f.read()
+        except OSError:
+            return False
+        if (state["doc"] and state["doc"][1]) != (self.doc and digest(self.doc[1])) or svg_path and state["test_file"]:
+            if not svg_path:
+                self.doc = None
+            return False
+        os.remove(file)             # a drawing that brings the program down does so once and not at every start
+        vars(self).update({k: state[k] for k in self.KEPT}, paper=tuple(state["paper"]))
+        if state["kind"] == p.dialect and state["profile_name"] in self.profiles:
+            [number(state["profile"][k]) for k in PROFILE_FIELDS]       # an error if something is wrong with it
+            self.profile_name, p.profile = state["profile_name"], state["profile"]
+        self.reload()
+        while self.svg_error:                                   # the test drawing is gone, or the file is not read any more
+            self.log.append("! %s could not be opened again: %s" % (self.svg_name, self.svg_error))
+            self.doc, self.test_file, self.progress = self.doc if self.test_file else None, "", None
+            self.reload()
+        for lyr, (lyr.enabled, lyr.pause) in zip(self.layers + [self.tb_layer], state["layers"]):
+            pass
+        if self.progress and self.size != self.measure(p.strokes_from_layers(self.placed())[0]):
+            self.progress = None
+            self.log.append("%s is not drawn the way it was before, so it is not known any more how far its plot was." % self.svg_name)
+        if self.unfinished:
+            self.log.append("%s is plotted up to path %d of %d. After Connect and Home, Resume in step 4 goes on." % (
+                self.svg_name, self.progress["i"], self.progress["n"]))
+        return True
+
+    @property
+    def unfinished(self):
+        return bool(self.progress and 0 < self.progress["i"] < self.progress["n"])
+
+    def measure(self, strokes):
+        """Number and length of the strokes of the drawing, to see later whether these are still the ones that the progress counts."""
+        lengths = [core.path_length(s[0]) for s in strokes if s[3] < len(self.layers)]
+        return [len(lengths), round(sum(lengths), 2)]
+
+    def note_origin(self):
+        """Where the plot has the home corner on its sheet, None if that is not known, as after aligning by hand."""
+        p = self.plotter
+        self.origin = {"corner": p.machine_origin if p.bounds_known else None, "model": p.model, "sim": p.transport.name == "Simulation"}
+
+    def corner(self):
+        """Where Home puts the home corner on the sheet: at the origin, and for the rest of a plot where its first part had it.
+        None if that is not known."""
+        o = self.origin
+        if not self.unfinished or self.pos_mode == "corner":
+            return 0.0, 0.0
+        return tuple(o["corner"]) if o and o["corner"] and o["model"] == self.plotter.model else None
+
+    def home(self):
+        p, corner = self.plotter, self.corner()
+        p.home(corner or (0.0, 0.0))
+        if corner is None:
+            p.origin_set = False
+            p.emit("state", None)
+            p.log("Where the origin was for the first part of this plot is not known: set it again before Resume.")
+        elif any(corner):
+            p.log("The origin is where it was for the first part of this plot, X %.1f Y %.1f mm from the home corner." % (-corner[0], -corner[1]))
 
     def hiding_progress(self):
         """Tells the pages how far the hidden lines are, five times a second at most; a short run says nothing."""
@@ -260,9 +388,10 @@ class Session:
 
     def reload(self):
         """Load the current drawing again: the test drawing, the document, or nothing."""
-        path = os.path.join(self.TESTS_DIR, self.test_file) if self.test_file else self.svg_path
-        if path:
-            self.load_svg(path)
+        if self.test_file:
+            self.load_svg(os.path.join(self.TESTS_DIR, self.test_file))
+        elif self.doc:
+            self.load_svg(*self.doc)
         else:
             self.layers, self.svg_name, self.svg_error, self.notes = [], "(no SVG)", None, {}
 
@@ -277,16 +406,13 @@ class Session:
             raw = base64.b64decode(data, validate=True)
         except (TypeError, ValueError):
             return {"error": "Bad file data."}
-        path = os.path.join(tempfile.mkdtemp(dir=self.upload_dir.name), name)
-        with open(path, "wb") as f:
-            f.write(raw)
         before = self.page, self.layers, self.svg_name, self.svg_error, self.notes
-        self.load_svg(path)
+        self.load_svg(name, raw)
         if self.svg_error:
             err = self.svg_error
             self.page, self.layers, self.svg_name, self.svg_error, self.notes = before
             return {"error": "Cannot read %s: %s" % (name, err)}
-        self.svg_path, self.test_file, self.progress = path, "", None
+        self.doc, self.test_file, self.progress = (name, raw), "", None
         return {"ok": True}
 
     TESTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tests")
@@ -338,7 +464,7 @@ class Session:
             if self.joining and scale != self.join_scale:
                 self.progress = None        # other gaps, other path numbers
             self.join_scale = scale
-            if self.join_gap is None or not (self.progress and 0 < self.progress["i"] < self.progress["n"]):
+            if self.join_gap is None or not self.unfinished:
                 self.join_gap = self.plotter.profile["line_width"]
 
     def join(self, layers):
@@ -444,14 +570,14 @@ class Session:
             "sort_gain": [d * self.cur_tf()["scale"] for d in travel],   # travel as in the file, sorted
             "pen_s": p.pen_seconds, "time_factor": self.settings.get("time_factor", {}).get(p.model),   # plot time estimate
             "test_files": self.test_files(), "test_file": self.test_file,
-            "doc_name": os.path.basename(self.svg_path) if self.svg_path else "",
+            "doc_name": self.doc[0] if self.doc else "",
             "strokes": strokes + block, "keep": 0,      # the page keeps its first n strokes, see Handler._snapshot
             **self.ports(),
             "models": [[m, m if m in self.own else core.model_label(m)] for m in p.models], "model_sizes": p.models,
             "own": list(self.own), "tested": sorted(core.TESTED),
             "formats": core.PAPER_FORMATS,
             "tests": list(core.TESTS), "log": list(self.log),
-            "progress": self.progress, "pause_layer": self.pause_layer, "sim": self.sim,
+            "progress": self.progress, "unfinished": self.unfinished, "origin_known": self.corner() is not None, "pause_layer": self.pause_layer, "sim": self.sim,
         }
 
     def save(self):
@@ -502,6 +628,8 @@ class Session:
                     return {"error": str(err), "kind": err.dialect}
                 except Exception as err:
                     return {"error": str(err)}
+            if port != "Simulation" and self.origin and self.origin["sim"]:
+                self.progress = None                # of a plot in the simulator, nothing of it is on the paper
             self.settings["last_port"] = port
             self.save()
             return {"ok": True}
@@ -521,16 +649,17 @@ class Session:
             p.resume()
             return {"ok": True}
 
-        simple = {"home": p.home, "pen_up": p.pen_up, "pen_down": p.pen_down,
-                  "pen_toggle": p.pen_toggle, "set_origin": p.set_origin,
-                  "release_motors": p.release_motors, "lock_motors": p.lock_motors,
+        simple = {"home": self.home, "pen_up": p.pen_up, "pen_down": p.pen_down,
+                  "pen_toggle": p.pen_toggle, "release_motors": p.release_motors, "lock_motors": p.lock_motors,
                   "motors_off": p.motors_off}
         if cmd in simple:
             return self.run(simple[cmd])
-        if cmd == "origin_by_hand":
+        if cmd in ("set_origin", "origin_by_hand"):
             def go():
-                p.lock_motors()
+                if cmd == "origin_by_hand":
+                    p.lock_motors()
                 p.set_origin()
+                self.note_origin()
             return self.run(go)
         if cmd == "jog":
             return self.run(p.jog, f("dx"), f("dy"))
@@ -583,7 +712,12 @@ class Session:
             elif start:
                 p.log("Resuming from path %d of %d." % (start + 1, len(strokes)))
             # one path (a line the pen skipped): stay at its end, the next one is usually close by
-            return self.run(p.plot_strokes, strokes, pauses, end != start + 1, start, end)
+            result = self.run(p.plot_strokes, strokes, pauses, end != start + 1, start, end)
+            if "ok" in result:
+                self.note_origin()
+                if end is None:
+                    self.size = self.measure(strokes)
+            return result
 
         # settings; these do not move the machine except a live pen height change
         if cmd == "set_profile":
@@ -797,6 +931,7 @@ class Session:
             for lyr in self.layers:
                 lyr.enabled, lyr.pause = not lyr.skip, lyr.name.startswith("!")
             self.tb_corner, self.tb_last, self.tb_layer.enabled = "off", "br", True
+            self.progress = self.origin = None
             p.origin_set = False
             self.save()
             p.emit("state", None)
@@ -916,6 +1051,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "bad json"}, 400)
         try:
             result = self.session.command(args)
+            self.session.keep()
         except Exception as err:    # never without an answer: the page could not say that something is wrong
             traceback.print_exc()
             result = {"error": "%s failed: %s" % (args.get("cmd"), err)}
@@ -1023,6 +1159,9 @@ def main(argv):
     elif p.connected and p.z_up is False:
         p.start(p.pen_up)                           # lowered by hand
     p.disconnect()
+    kept = threading.Event()
+    p.emit("end", kept)                             # after the last progress
+    kept.wait(3)
 
 
 if __name__ == "__main__":

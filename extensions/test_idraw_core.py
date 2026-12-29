@@ -121,8 +121,8 @@ def test_only_one_path():
     p.plot_strokes(strokes, finish_home=False, start=1, end=2)
     moves = [l for l in t.lines if l.startswith("G1 X")]
     assert len(moves) == 2 and moves[0].startswith("G1 X0.000 Y-20.000") and moves[1].startswith("G1 X0.000 Y-30.000"), moves
-    prog = [d for k, d in list(p.events.queue) if k == "progress"]
-    assert prog[-1]["i"] == 2 and prog[-1]["n"] == 3, prog
+    told = [k for k, d in list(p.events.queue)]
+    assert "progress" not in told and "done" in told, told      # the plot stands where it stood
 
 
 def test_estimate_and_timing():
