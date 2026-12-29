@@ -12,7 +12,7 @@ Plotter Studio needs Python 3.8 or newer and the package lxml:
 python3 -m pip install lxml
 ```
 
-On Windows the command is `py -m pip install lxml`. On Linux take the package `python3-lxml` of your system, on Debian and Ubuntu with `sudo apt install python3-lxml`. Your user also has to be allowed to use the serial ports there: `sudo usermod -a -G dialout $USER`, then log out and in again.
+On Windows the command is `py -m pip install lxml`. On Linux take the package `python3-lxml` of your system, on Debian and Ubuntu with `sudo apt install python3-lxml`. On Debian and Ubuntu your user also has to be allowed to use the serial ports: `sudo usermod -a -G dialout $USER`, then log out and in again; on another system the group can have another name.
 
 Keep the project folder together: the start file and the server find everything else next to them.
 

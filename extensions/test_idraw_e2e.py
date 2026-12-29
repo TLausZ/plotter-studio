@@ -901,6 +901,8 @@ def check_locked_while_plotting(page):
     page.click("#pauseStop")                                  # ends while step 1 is open: unlocks there too
     for s in ids[0] + header:
         expect(page.locator(s)).to_be_enabled(timeout=30000)
+    expect(page.locator("#ownDel")).to_be_disabled()          # but not the bin of a model that cannot be deleted
+    expect(page.locator("#ownDel")).to_have_attribute("title", "Only plotters of your own can be deleted")
     expect(page.locator("#openBtn")).to_have_attribute("title", re.compile("^Open a drawing"))
     wait_idle(page)
     for i, sels in ids.items():
@@ -1302,6 +1304,12 @@ def check_own_plotter(page):
     page.click("#ownAdd")
     page.click("#ownCancel")
     expect(window).to_be_hidden()
+    bin_, title = page.locator("#ownDel"), "Locked while plotting"
+    page.evaluate("() => { S.state.status = 'plotting'; renderPanel(); }")
+    expect(bin_).to_be_disabled()
+    expect(bin_).to_have_attribute("title", title)
+    page.evaluate("() => { S.state.status = 'ready'; renderPanel(); }")
+    expect(bin_).to_be_enabled()
     page.click("#ownDel")
     expect(page.locator("#delDlg")).to_contain_text(name + " is removed from the list for good. The model GRBL plotter A4 is used afterwards.")
     page.click("#delCancel")
