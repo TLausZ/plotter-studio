@@ -485,6 +485,11 @@ def heights_of_an_axidraw():
         assert p.profile["pen_up"] == 99
         p.nudge_z(5)
         assert p.profile["pen_up"] == 100
+        for cmd in ("home", "cycle", "test_stroke", "frame", "jog", "goto", "pen_toggle", "set_origin", "release_motors", "origin_by_hand",
+                    "motors_off"):                          # the board refuses G-code
+            assert do(cmd, x=5, dx=5) == {"ok": True}, cmd
+            p._worker.join(5)
+            assert p.status != "error", (cmd, board.lines[-1:], list(s.log)[-2:])
         do("disconnect")
         do("save_profile", name="Fineliner")
         assert list(s.profiles) == ["Default", "Fineliner"] and s.snapshot()["kind"] == "ebb"

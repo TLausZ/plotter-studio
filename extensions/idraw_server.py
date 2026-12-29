@@ -518,7 +518,7 @@ class Session:
         if cmd == "cycle":
             def go():
                 p.pen_down()
-                p.transport.send("G4 P0.5", seconds=0.5)
+                p.transport.send("SM,500,0,0" if p.dialect == "ebb" else "G4 P0.5", seconds=0.5)    # half a second down
                 p.pen_up()
             return self.run(go)
         if cmd == "plot":
