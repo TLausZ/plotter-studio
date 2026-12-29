@@ -1189,7 +1189,9 @@ def check_model_dropdown(page):
     expect(page.locator("#pen_up")).to_have_value("62")
     page.evaluate("() => cmd('set_profile', {pen_up: 100})")
     click_cmd(page, "button[data-nz='pen_up,1']")
-    expect(page.locator("#pen_up")).to_have_value("100")
+    wait_idle(page)
+    expect(page.locator("#pen_up")).to_have_value("100")                       # the highest there is, and no error for it
+    expect(page.locator("#errPop")).to_be_hidden()
     after = page.locator("#log").text_content().split("> EM,1,1", 1)[1]
     assert "$H" not in after and "G1 " not in after, after
     tab(page, 0)
