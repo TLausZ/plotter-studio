@@ -285,6 +285,80 @@ def check_errors_stay_in_a_window(page):
     expect(page.locator("#status")).to_have_text("ready")
 
 
+def check_server_gone(page):
+    """A command that does not get through is said in a window, Stop first of all; so is a lost connection after some
+    seconds, and the tab names it. The window goes when the server is back."""
+    text, gone = page.locator("#errText"), "Plotter Studio does not answer."
+    page.evaluate("() => cmd('set_transform', {scale: 9999})")  # an error from before stays
+    page.route("**/api/cmd", lambda r: r.abort("connectionrefused"))
+    page.click("#stop")
+    expect(text.locator("div")).to_have_text(["Scale out of range.", re.compile(gone + ".* not even Stop: .* power switch")])
+    expect(page).to_have_title("No server · Plotter Studio")
+    page.click("#resetBtn")                                     # nothing was reset: the view stays, and the page
+    page.evaluate("() => { window.same = true; saveView(); }")
+    page.click("#resetGo")
+    expect(page.locator("#busyDlg")).to_be_hidden()
+    assert page.evaluate("() => window.same && localStorage.length === 1")
+    page.unroute("**/api/cmd")
+    page.evaluate("() => cmd('set_transform', {scale: 1})")
+    expect(text).to_have_text("Scale out of range.")
+    expect(page).to_have_title("Plotter Studio")
+    page.click("#errClose")
+    def cut(*_args, **_kw):
+        raise ConnectionResetError
+    page.route("**/api/events", lambda r: r.abort("connectionrefused"))
+    for q in idraw_server.Handler.session.clients:              # the network of the iPad is gone
+        q.get = cut
+        q.put(("log", "the last line"))
+    expect(page.locator("#status")).to_have_text("no server")
+    expect(page.locator("#errPop")).to_be_hidden()              # not for a short break
+    expect(text).to_contain_text(gone, timeout=10000)
+    page.unroute("**/api/events")
+    expect(page.locator("#errPop")).to_be_hidden(timeout=15000)
+    expect(page.locator("#status")).to_have_text("ready")
+    page.click("button[data-cmd=home]")
+    expect(page.locator("#status")).to_have_text("moving")      # events come again
+
+
+def check_title_and_sound(page):
+    """The tab tells how the plot goes; a pause, the end and an error of the machine sound, a refused entry and Stop do not."""
+    title, heard = lambda t: expect(page).to_have_title(re.compile("^" + t), timeout=20000), lambda: page.evaluate("() => heard")
+    page.evaluate("() => { window.heard = []; const c = chime; chime = n => { heard.push(Object.keys(NOTES).find(k => NOTES[k] === n)); c(n); }; }")
+    plotter = idraw_server.Handler.session.plotter
+    title("Plotter Studio$")
+    page.evaluate("() => cmd('test_stroke')")
+    title("Test · ")                                            # no share of the plot before
+    wait_idle(page)
+    page.evaluate("async () => { for (const index of [0, 2]) await cmd('set_layer', {index, enabled: false}); await cmd('plot'); }")
+    title("Paused · ")                                          # before the red layer
+    page.evaluate("() => cmd('set_transform', {scale: 9999})")
+    assert heard() == ["pause"], heard()
+    page.evaluate("() => cmd('resume')")
+    title(r"\d+% · Plotter Studio$")
+    title("Done · ")
+    assert heard() == ["pause", "done"] and page.evaluate("() => audio.currentTime > 0.3"), heard()
+    page.wait_for_function("() => audio.state === 'suspended'")
+    page.click("#log")                                          # somebody is there
+    title("Plotter Studio$")
+    page.evaluate("async () => { await cmd('set_layer', {index: 2, enabled: true}); await cmd('set_layer', {index: 1, enabled: false}); await cmd('plot'); }")
+    title(r"\d+% · ")
+    page.evaluate("() => cmd('stop')")
+    title("Plotter Studio$")
+    send = plotter.transport.send
+    def full(line, seconds=0.0, timeout=None):
+        raise RuntimeError("error:9")
+    plotter.transport.send = full
+    page.evaluate("() => cmd('goto', {x: 100, y: 100})")
+    title("Error · ")
+    plotter.transport.send = send
+    assert heard() == ["pause", "done", "error"], heard()
+    page.keyboard.press("Shift")
+    title("Plotter Studio$")
+    page.click("#errClose")
+    page.evaluate("() => cmd('goto', {x: 0, y: 0})")            # the machine is fine again
+    expect(page.locator("#status")).to_have_text("ready")
+
+
 def check_damaged_settings(page):
     """Started with a settings file that could not be read: the page says so in the error window, also after a reload."""
     session, text = idraw_server.Handler.session, "The settings file could not be read."
@@ -1893,7 +1967,7 @@ def check_names_are_text(page):
     page.wait_for_function("() => S.svg_name === 'idraw_demo.svg'")
 
 
-CHECKS = [check_connect_and_home, check_page_without_internet, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_damaged_settings, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
+CHECKS = [check_connect_and_home, check_page_without_internet, check_nothing_is_silent_without_connection, check_steps_in_messages_are_links, check_errors_stay_in_a_window, check_server_gone, check_title_and_sound, check_damaged_settings, check_busy_lights_up_the_status, check_stop_is_red_only_while_moving, check_steps_fit_without_scrolling, check_keyboard_jog_and_pen, check_keys_behind_a_dialog, check_space_on_a_button,
           check_console, check_paper_and_title_block, check_paper_fields_and_orientation, check_paper_same_as_drawing, check_units, check_pen_height_steps, check_decimal_comma, check_speed_in_the_pen_step, check_buttons_level_with_fields, check_delete_profile,
           check_splitter, check_zoom_and_pan, check_zoom_number_shows_everything, check_follow_the_pen, check_title_block_corner, check_title_block_links, check_title_block_switches, check_reset_button,
           check_plot_with_pause, check_pause_button, check_pen_in_a_pause, check_locked_while_plotting, check_narrow_layout, check_stop_with_escape, check_stop_button, check_test_drawing_dropdown, check_open_svg, check_what_the_file_lacks,

@@ -1080,6 +1080,7 @@ class Plotter:
         self.motors_free = False
         self._undo = set()          # G90 and G21, to send before the next move after a G91 or G20 typed by hand
         self.status = "disconnected"  # disconnected, ready, moving, plotting, paused, error
+        self.testing = False        # what is or was plotted last: a test or the drawing
         self.profile = dict(DEFAULT_PROFILE)
         self._stop = threading.Event()
         self._waiting = queue.SimpleQueue()     # what a waiting plot does: pen commands, see aside(); None = goes on
@@ -1476,6 +1477,7 @@ class Plotter:
                or replot from an earlier path when the pen ran dry).
         end: stop before this stroke index (start + 1 plots one path); None = to the last.
         """
+        self.testing = test
         tell = self.emit if not test else lambda kind, data: None
         layer_pauses = layer_pauses or {}
         start = max(0, min(start, len(strokes)))

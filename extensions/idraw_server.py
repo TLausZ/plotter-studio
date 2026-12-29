@@ -372,7 +372,7 @@ class Session:
         return {"status": p.status, "x": p.x, "y": p.y, "z_up": p.z_up, "homed": p.homed,
                 "origin_set": p.origin_set, "bounds_known": p.bounds_known,
                 "machine_origin": p.machine_origin, "motors_free": p.motors_free,
-                "model": p.model, "profile": p.profile, "busy": p.busy, "pausing": p.pausing,
+                "model": p.model, "profile": p.profile, "busy": p.busy, "pausing": p.pausing, "testing": p.testing,
                 "connected": p.connected,
                 "transport": p.transport.name if p.transport else None}
 

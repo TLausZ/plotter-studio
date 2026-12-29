@@ -386,9 +386,12 @@ async function cmd(name, args) {
   busyOn(busyTitle(name, args));
   const s0 = snaps;
   try {
-    const r = await fetch('/api/cmd', {method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify(Object.assign({cmd:name}, args))});
-    const j = await r.json();
+    let j;
+    try {
+      const r = await fetch('/api/cmd', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(Object.assign({cmd:name}, args)),
+        signal: name === 'stop' ? AbortSignal.timeout(5000) : null});   // answered at once, or not at all; others may take long
+      j = await r.json(); if (gone) serverBack();
+    } catch (e) { serverGone(); return {error: 'No answer.'}; }
     // the server sends the snapshot before it answers, but on another connection: wait until it is drawn
     if (SNAP_CMDS.includes(name) && snaps === s0) await new Promise(res => { snapWait = res; setTimeout(res, 30000); });
     if (j.error === 'Not connected.') { if (!notConnected()) return j; }   // a held key: one line in the log, not hundreds
@@ -415,14 +418,31 @@ $('kindCancel').onclick = () => $('kindDlg').close();
 // errors stay in a window over the board until it is closed: the last three, each once
 let errs = [];
 function showError(text, link) {   // link: the connection failed, step 1 helps
-  const p = $('errPop'), r = document.querySelector('.board').getBoundingClientRect(), open = p.matches(':popover-open');
   if (link) text = 'Connection failed: ' + text;
-  errs = open ? errs.filter(t => t !== text).concat(text).slice(-3) : [text];
+  listErrors(($('errPop').matches(':popover-open') ? errs.filter(t => t !== text) : []).concat(text).slice(-3));
+}
+function listErrors(list) {
+  const p = $('errPop'), r = document.querySelector('.board').getBoundingClientRect();
+  errs = list; if (!errs.length) return p.hidePopover();
   $('errStep').hidden = !errs.some(t => t.startsWith('Connection failed'));
   $('errText').replaceChildren(...errs.map(t => Object.assign(document.createElement('div'), {textContent: t})));
   p.style.top = r.top + 64 + 'px'; p.style.left = r.left + 64 + 'px';   // clear of the zoom tools, Sheet/Machine, the steps and Stop
   p.style.maxWidth = Math.min(420, r.width - 72) + 'px';
-  if (!open) p.showPopover();
+  if (!p.matches(':popover-open')) p.showPopover();
+}
+// the server ended, its computer sleeps, or the iPad has lost the network. The window goes when it is back
+const GONE = 'Plotter Studio does not answer. Until it does, no button works, not even Stop: if the plotter moves, its power switch stops it. Look whether the window of Plotter Studio is still open.';
+let gone = false, goneTimer = 0;
+function serverGone() {
+  clearTimeout(goneTimer); goneTimer = 0;
+  if (!errs.includes(GONE) || !$('errPop').matches(':popover-open')) showError(GONE);
+  if (!gone && S && running(S.state)) chime(NOTES.error);
+  gone = true; if (S) renderTitle();
+}
+function serverBack() {
+  clearTimeout(goneTimer); goneTimer = 0;
+  if (gone && $('errPop').matches(':popover-open')) listErrors(errs.filter(t => t !== GONE));
+  gone = false; renderTitle();
 }
 $('errClose').innerHTML = icon('close'); $('errClose').onclick = () => $('errPop').hidePopover();
 function flashStatus() {   // refused because the plotter still moves: the chip that says so lights up; false while it does
@@ -437,11 +457,33 @@ function notConnected() {   // under the step "1 Connect", which stays free to c
   p.style.top = r.bottom + 4 + 'px'; p.style.left = r.left + 8 + 'px';
   p.showPopover(); return true;
 }
+// for somebody who looks at another window or is away from the screen: the tab says how the plot goes, a few notes call them
+let news = '', audio = null;   // news: Done or Error, until the next click or key
+function renderTitle() {
+  const st = S.state.status;
+  const t = gone ? 'No server' : st === 'paused' ? 'Paused' : st === 'plotting' ? (S.state.testing ? 'Test' : Math.round(pct()) + '%') : news;
+  const title = (t ? t + ' · ' : '') + 'Plotter Studio';
+  if (document.title !== title) document.title = title;
+}
+const NOTES = {pause: [660, 660], done: [523, 659, 784], error: [440, 330, 220]};   // Hz
+function chime(notes) {
+  audio?.resume().then(() => notes.forEach((hz, i) => {
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + .05 + i * .2;
+    o.frequency.value = hz; o.connect(g).connect(audio.destination);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.2, t + .02); g.gain.linearRampToValueAtTime(0, t + .18);
+    o.start(t); o.stop(t + .2);
+    if (i === notes.length - 1) o.onended = () => audio.suspend();   // the sound output of the computer rests in between
+  }));
+}
+for (const ev of ['click', 'keydown']) addEventListener(ev, () => {
+  if (!audio) { audio = new AudioContext(); audio.resume().then(() => audio.suspend()); }   // browsers let a page sound only after this
+  if (news) { news = ''; renderTitle(); }
+}, true);
 let penStepStays = false;
 function connectEvents() {
   const es = new EventSource('/api/events');
   const onSnapshot = data => {
-    const prev = S; S = JSON.parse(data);
+    const prev = S; S = JSON.parse(data); serverBack();
     if (S.keep) S.strokes = prev.strokes.slice(0, S.keep).concat(S.strokes);   // the same drawing: only the title block came
     done = S.progress ? S.progress.i : 0; pick = null;
     if (prev && (prev.svg_name !== S.svg_name || prev.test_file !== S.test_file)) { trace.length = 0; fitView(); }   // another drawing: old journey and zoom are meaningless
@@ -459,17 +501,23 @@ function connectEvents() {
     busyOn('Loading drawing', true);
     requestAnimationFrame(() => setTimeout(() => { try { next(); } finally { busyOff(); } }, 0));
   });
-  es.addEventListener('state', e => { if (!S) return; const prev = S.state; S.state = JSON.parse(e.data); addTrace(prev, S.state); renderPause(); renderReadout(); renderPen(); if (step === 2) syncPenFields();
+  es.addEventListener('state', e => { if (!S) return; const prev = S.state; S.state = JSON.parse(e.data); addTrace(prev, S.state); renderPause(); renderTitle(); renderReadout(); renderPen(); if (step === 2) syncPenFields();
     if (step !== 3 && step !== 2 && running(prev) !== running(S.state)) renderPanel();   // lock and unlock; step 3 Pen has nothing locked
     if (step === 3 && ((prev.status === 'plotting') !== (S.state.status === 'plotting') || prev.pausing !== S.state.pausing)) renderPanel(); });   // the Run group differs while plotting (Pause or the path picker)
   es.addEventListener('hiding', e => { if (busyN) hidingProgress(JSON.parse(e.data)); });
   es.addEventListener('log', e => logLine(JSON.parse(e.data)));
-  es.addEventListener('progress', e => { const p = JSON.parse(e.data); done = p.i; S.progress = p; renderProgress(); markDone(); });
-  es.addEventListener('pause', e => { if (S) S.pause_layer = JSON.parse(e.data); });   // the state event that follows shows the dialog
-  es.addEventListener('done', e => { $('overlay').classList.remove('show'); logLine('Plot ' + JSON.parse(e.data) + '.');
+  es.addEventListener('progress', e => { const p = JSON.parse(e.data); done = p.i; S.progress = p; renderTitle(); renderProgress(); markDone(); });
+  es.addEventListener('pause', e => { if (S) S.pause_layer = JSON.parse(e.data); chime(NOTES.pause); });   // the state event that follows shows the dialog
+  es.addEventListener('done', e => { const how = JSON.parse(e.data); $('overlay').classList.remove('show'); logLine('Plot ' + how + '.');
+    if (how === 'finished') { news = 'Done'; renderTitle(); chime(NOTES.done); }
     if (step === 3) renderPanel(); });   // a short plot can begin and end between two state events, so the picker would keep the old path
-  es.addEventListener('error', e => { if (e.data) { const t = JSON.parse(e.data); logLine('! ' + t); showError(t, /^(Serial port failed|No reply to)/.test(t)); } });
-  es.onerror = () => { $('status').textContent = 'no server'; $('status').className = 'chip error'; };
+  es.addEventListener('error', e => { if (e.data) { const t = JSON.parse(e.data); logLine('! ' + t); showError(t, /^(Serial port failed|No reply to)/.test(t)); news = 'Error'; renderTitle(); chime(NOTES.error); } });
+  es.onerror = e => {
+    if (e.data) return;   // one of the plotter's, see above
+    $('status').textContent = 'no server'; $('status').className = 'chip error';
+    if (!gone) goneTimer ||= setTimeout(serverGone, 5000);   // the browser tries again by itself, a short break needs no window
+    if (es.readyState === 2) setTimeout(connectEvents, 3000);   // it has given up
+  };
 }
 const logDiv = t => Object.assign(document.createElement('div'), {textContent: t + '\n'});
 let logScroll = 0;
@@ -485,7 +533,7 @@ function renderAll() {
   $('unit').value = S.unit;
   $('testFile').innerHTML = `<optgroup label="Document">${opt(['', S.doc_name || '(none)'], S.test_file)}</optgroup><optgroup label="Test drawings">${S.test_files.map(f => opt(f, S.test_file)).join('')}</optgroup>`;
   renderSteps(); if (!penStepStays) renderPanel(); renderReadout(); renderPreview();
-  renderPause();
+  renderPause(); renderTitle();
 }
 // from the state, so every open page shows and closes it, also after a reload; with the controls of step 3 for the next pen
 function renderPause() {
@@ -605,7 +653,7 @@ function renderPanel() {
   } else {
     const rows = S.layers.map((l, i) => `<tr><td><input type="checkbox" data-layer="${i}" data-k="enabled" ${l.enabled ? 'checked' : ''} aria-label="Plot layer ${esc(l.name)}"></td>
       <td><input type="checkbox" data-layer="${i}" data-k="pause" ${l.pause ? 'checked' : ''} aria-label="Pause before ${esc(l.name)}"></td><td>${esc(l.name)} <span class="mono" style="color:var(--md-on-surface-variant)">${l.n ?? ''}</span></td></tr>`).join('');   // n is null for the title block when off
-    const p = S.progress, pct = p && p.total ? 100 * p.done / p.total : 0;
+    const p = S.progress;
     h = hdr('Plot', `${esc(S.svg_name)} · page ${size(S.page)} · paper ${size(S.paper)}`)
       + grp('Placement', `<div class="row"><div class="seg">${[['1:1', '1:1'], ['center', 'Centered'], ['fit', 'Fit to paper']].map(([v, t]) => `<button class="btn ${S.placement === v ? 'on' : ''}" data-pl="${v}">${t}</button>`).join('')}</div></div>
         ${adjustHtml()}
@@ -615,7 +663,7 @@ function renderPanel() {
         <label class="row" title="Fewer pen lifts: a path that starts where the one before it ends, at most a pen width away, is drawn on without lifting the pen"><input type="checkbox" id="joining" ${S.joining ? 'checked' : ''}> Join paths</label>${joinHtml()}</div>
         <table class="layers"><tr><th>Plot</th><th>Pause before</th><th>Layer · paths</th></tr>${rows || '<tr><td colspan="3">No layers. Open an SVG with paths.</td></tr>'}</table>`)
       + grp('Run', `<div class="row"><button class="btn filled" data-cmd="plot">Start plot</button><button class="btn icon-btn outlined" data-cmd="goto" data-args='{"x":0,"y":0}' aria-label="Go to origin" title="Go to origin">${icon('origin')}</button><button class="btn outlined" data-cmd="frame" data-args='{"kind":"drawing"}'>Trace drawing frame</button>${estimateHtml()}</div>
-        ${p ? `<div class="progress"><i id="pbar" style="width:${pct}%"></i></div><div class="mono body-small" id="ptxt">${progressText()}</div>` : ''}
+        ${p ? `<div class="progress"><i id="pbar" style="width:${pct()}%"></i></div><div class="mono body-small" id="ptxt">${progressText()}</div>` : ''}
         ${S.strokes.length && st.status !== 'plotting' && st.status !== 'paused' ? `<input type="range" id="resumeAt" min="0" max="${S.strokes.length - 1}" value="${pickIdx()}" aria-label="Path" title="Click a path on the board or drag the slider">
         <div class="row"><button class="btn icon-btn outlined" data-step="-1" aria-label="Previous path" title="Previous path; hold to run back">${icon('prev')}</button><input id="pickN" class="pickn mono" inputmode="numeric" value="${pickIdx() + 1}" aria-label="Path number" title="Path 1 to ${S.strokes.length}; Enter picks it"><button class="btn icon-btn outlined" data-step="1" aria-label="Next path" title="Next path; hold to run on">${icon('next')}</button><button class="btn outlined" id="resumeBtn" title="Plot from this path to the end; the paths before count as done">Resume from ${pickIdx() + 1}</button><button class="btn outlined" id="onlyBtn" title="Plot just this path, for a line the pen skipped">Plot this path</button></div>` : ''}
         ${st.status === 'plotting' ? `<div class="row"><button class="btn outlined" id="pauseBtn" data-cmd="pause" title="Lift the pen after the current path and wait" ${st.pausing ? 'disabled' : ''}>${st.pausing ? 'Pausing after this path' : 'Pause'}</button></div>` : ''}`);
@@ -685,12 +733,12 @@ function estimateHtml() {
   const how = S.time_factor ? `× ${S.time_factor.toFixed(2)} from the last plot on ${esc(S.state.model)}` : `not yet measured on ${esc(S.state.model)}; acceleration not included`;
   return `<span class="mono body-small" id="est" style="color:var(--md-on-surface-variant)" title="draw ${dur(t.draw)} · travel ${dur(t.travel)} · pen ${dur(t.pen)}; ${how}">≈ ${dur(t.total * f)}</span>`;
 }
+const pct = () => S.progress?.total ? 100 * S.progress.done / S.progress.total : 0;
 function progressText() {
   const p = S.progress; if (!p) return '';
-  const pct = p.total ? Math.round(100 * p.done / p.total) : 0;
   const s = p.eta == null ? null : Math.round(p.eta);   // whole seconds first, so 59.6 s shows 1:00, not 0:60
   const eta = (s == null || p.i >= p.n) ? '' : ` · ~${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} min left`;
-  return `path ${p.i} / ${p.n} · ${pct}% done${eta}`;
+  return `path ${p.i} / ${p.n} · ${Math.round(pct())}% done${eta}`;
 }
 // what the drawing lacks: a size, or lines for its text and images
 function fileMsg() {
@@ -748,7 +796,7 @@ function nearestStroke(x, y, tol) {
     if (d < bd) { bd = d; best = i; } } });
   return best;
 }
-function renderProgress() { if (step !== 3) return; if (!$('pbar')) return renderPanel(); const p = S.progress; $('pbar').style.width = (p.total ? 100 * p.done / p.total : 0) + '%'; $('ptxt').textContent = progressText(); }
+function renderProgress() { if (step !== 3) return; if (!$('pbar')) return renderPanel(); $('pbar').style.width = pct() + '%'; $('ptxt').textContent = progressText(); }
 function syncPenFields() {   // in step 3 and in the pause window
   for (const [id, k] of [['pen_up', 'pen_up'], ['pen_down', 'pen_down'], ['pauseUp', 'pen_up'], ['pauseDown', 'pen_down']]) {
     const e = $(id); if (e && document.activeElement !== e) e.value = S.state.profile[k];
@@ -964,7 +1012,7 @@ $('openFile').onchange = () => {
 };
 $('resetBtn').onclick = () => $('resetDlg').showModal();
 $('resetCancel').onclick = () => $('resetDlg').close();
-$('resetGo').onclick = async () => { keepView = false; await cmd('reset'); try { localStorage.clear(); } catch (e) {} location.reload(); };
+$('resetGo').onclick = async () => { $('resetDlg').close(); keepView = false; if ((await cmd('reset')).error) { keepView = true; return; } try { localStorage.clear(); } catch (e) {} location.reload(); };
 // title block corner cycles tl > tr > br > bl; the icon shows the current corner
 // title block corner: server setting, cycles br > bl > tl > tr > off; the icon shows the current state
 let pxPerMm = 3;

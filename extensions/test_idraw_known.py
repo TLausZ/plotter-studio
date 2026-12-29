@@ -84,16 +84,6 @@ def check_steps_by_keyboard(page):
     assert soon(lambda: page.evaluate("() => step") == 3), "Enter does not open step 4"
 
 
-def check_server_gone(page):
-    """A click on Stop that does not get through is said, not only written to the console of the browser."""
-    page.route("**/api/cmd", lambda r: r.abort("connectionrefused"))
-    try:
-        page.click("#stop")
-        assert soon(lambda: page.evaluate("() => !!document.querySelector('.pop:popover-open, dialog[open]')"), 2), "no message"
-    finally:
-        page.unroute("**/api/cmd")
-
-
 def run(name, check, *args):
     """Runs one check; True as long as its problem is open."""
     try:
