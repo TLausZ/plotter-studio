@@ -1346,17 +1346,20 @@ class Plotter:
             w.join(0.5)     # the worker reported its final status; let it exit before answering
         return bool(w and w.is_alive())
 
-    def plot_strokes(self, strokes, layer_pauses=None, finish_home=True, start=0, end=None):
+    def plot_strokes(self, strokes, layer_pauses=None, finish_home=True, start=0, end=None, test=False):
         """Plot strokes in order.
 
         strokes: [(points, feed|None, z_down|None, layer_index)]
         layer_pauses: {layer_index: layer_name}; before the first stroke of such a layer
                       ("pause", name) is emitted and the run waits for resume().
         finish_home: move to the origin at the end (not for tests).
+        test: a test stroke or pattern. No progress, timing and done events: they tell about the drawing, and where
+              its plot was stopped has to stay known.
         start: first stroke index; strokes before it count as done (resume after a stop,
                or replot from an earlier path when the pen ran dry).
         end: stop before this stroke index (start + 1 plots one path); None = to the last.
         """
+        tell = self.emit if not test else lambda kind, data: None
         layer_pauses = layer_pauses or {}
         start = max(0, min(start, len(strokes)))
         end = len(strokes) if end is None else max(start, min(end, len(strokes)))
@@ -1367,7 +1370,7 @@ class Plotter:
         paused = 0.0                    # seconds waiting in layer pauses, left out of the timing
         x0, y0 = self.x, self.y
         self._set_status("plotting")
-        self.emit("progress", {"i": start, "n": len(strokes), "done": done, "total": total, "eta": None})
+        tell("progress", {"i": start, "n": len(strokes), "done": done, "total": total, "eta": None})
         seen_layers = set(s[3] for s in strokes[:start])   # no pause for a layer already begun
         for i, (pts, feed, z_down, layer_idx) in enumerate(strokes):
             if i < start:
@@ -1413,7 +1416,7 @@ class Plotter:
             done += path_length(pts)
             elapsed = time.time() - t0 - paused
             eta = elapsed / (done - done0) * (total - done) if done > done0 else None
-            self.emit("progress", {"i": i + 1, "n": len(strokes), "done": done, "total": total, "eta": eta})
+            tell("progress", {"i": i + 1, "n": len(strokes), "done": done, "total": total, "eta": eta})
         stopped = self._stop.is_set()
         self.pen_up()
         if finish_home and not stopped:
@@ -1421,9 +1424,9 @@ class Plotter:
         self._set_status("ready")
         if not stopped:   # measured against the estimate; the server keeps the ratio per model (time factor)
             est = estimate(strokes[start:end], self.profile, self.pen_seconds, (x0, y0))["total"]
-            self.emit("timing", {"seconds": time.time() - t0 - paused, "estimate": est,
-                                 "sim": isinstance(self.transport, SimTransport)})
-        self.emit("done", "stopped" if stopped else "finished")
+            tell("timing", {"seconds": time.time() - t0 - paused, "estimate": est,
+                            "sim": isinstance(self.transport, SimTransport)})
+        tell("done", "stopped" if stopped else "finished")
 
     def strokes_from_layers(self, layers, first=0):
         """Layer list -> (strokes, layer_pauses) for plot_strokes. Enabled layers only; first: index of the first one."""
@@ -1447,4 +1450,4 @@ class Plotter:
                 self.log("  row %d: %d mm/min" % (row + 1, feed))
         if name == "Pen height":
             self.log("  rows from the top: Z 3.0, 3.5, 4.0 ... 6.5 mm")
-        self.plot_strokes(strokes, finish_home=False)
+        self.plot_strokes(strokes, finish_home=False, test=True)

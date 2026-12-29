@@ -552,7 +552,7 @@ class Session:
         if cmd == "test_stroke":
             def go():
                 x, y = p.x, p.y
-                p.plot_strokes([([(x, y), (x + 30, y)], None, None, 0)], finish_home=False)
+                p.plot_strokes([([(x, y), (x + 30, y)], None, None, 0)], finish_home=False, test=True)
                 p.goto(x, y)
             return self.run(go)
         if cmd == "cycle":

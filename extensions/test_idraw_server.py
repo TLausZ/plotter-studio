@@ -773,6 +773,9 @@ def main():
     assert st["status"] == "ready" and abs(st["x"]) + abs(st["y"]) > 1, st                # no pause, stays at the path's end
     snap = call(base + "/api/snapshot")
     assert snap["progress"]["i"] == 5 and "Plotting only path 5 of 8." in snap["log"], snap["progress"]
+    assert call(base + "/api/cmd", {"cmd": "test_stroke"}) == {"ok": True}
+    assert wait_idle(base)["status"] == "ready"
+    assert call(base + "/api/snapshot")["progress"] == snap["progress"]       # a test stroke is not the plot: Resume goes on at path 6
     assert "error" in call(base + "/api/cmd", {"cmd": "plot", "start": 8, "end": 9})
     assert "error" in call(base + "/api/cmd", {"cmd": "plot", "start": 3, "end": 3})
     session = idraw_server.Handler.session                  # time factor from a measured plot
